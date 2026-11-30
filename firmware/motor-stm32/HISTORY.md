@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-11-30 · TIM2 엔코더 입력 설정 수정 및 파형 검증
+
+- **담당·근거** — 권민지(모터 STM32), CubeMX 설정 화면 및 FIT0482 오실로스코프 측정 자료.
+- **문제** — 엔코더 입력 검증 과정에서 정상 A/B 펄스를 확인하지 못했다. TIM2 CH1, CH2가 Output Compare로 설정되어 엔코더 입력 수신 구성이 누락되어 있었다.
+- **판단과 변경** — Output Compare 설정을 해제하고 Combined Channels를 Encoder Mode(TI1 and TI2)로 변경했다. FIT0482 C1을 PA0(TIM2_CH1), C2를 PA1(TIM2_CH2)에 연결하고 실물 파형을 재측정했다.
+- **검증** — 오실로스코프에서 두 채널의 사각 펄스와 위상 차이, 펄스 간격 감소를 확인했다. 초기 물리적 신호 미관측의 직접 원인은 별도로 확정하지 않았다. TIM2 CNT, 회전 방향, RPM 계산 및 CAN 연동 검증은 미실행이다.
+
 ## 2026-11-25 · CAN 내부 루프백 시험 코드 반영
 
 - **담당·근거** — 권민지(모터 STM32), [`motor_mcu.ioc`](motor_mcu.ioc), [`main.c`](Core/Src/main.c)와 [`can_com.c`](Core/Src/can_com.c).
