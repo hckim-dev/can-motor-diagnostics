@@ -2,14 +2,14 @@
 
 ## 2026-11-30 · 독립 시험 Top 통합 테스트벤치
 
-- **담당·근거** — 김호철 FPGA 작업, `top_tb.sv`, 기존 `event_uart_pipeline_tb.sv`
+- **담당·근거** — 이세형 FPGA 작업, `top_tb.sv`, 기존 `event_uart_pipeline_tb.sv`
 - **문제** — 보드 입력·A/B 생성·응답 계측 RTL이 없는 상태에서도 현재 담당 범위인 FND와 이벤트 보존·프레임 조립·USB-UART 연결이 함께 동작하는지 자동 확인할 수단이 필요했습니다.
 - **판단과 변경** — 보드용 기본 주파수와 UART 설정은 유지하면서 `top`의 파라미터만 테스트에서 낮출 수 있게 전달했습니다. Vivado 기본 simulation top을 `top_tb`로 등록해 SW 상태 표시, BTND의 `E002`, BTNU 한 건의 22바이트 골든 프레임, 연속 입력 overflow와 `E001` 우선순위를 self-checking 방식으로 검사합니다. 추후 담당 모듈을 한곳에서 합칠 수 있도록 별도 `basys3_output_path` 계층을 제거하고 UART 파이프라인과 FND를 `top`에 직접 배치했습니다. 외부 XDC 포트 `clk`는 유지하고 내부 클록은 `w_clk`로 통일했습니다.
 - **검증** — Icarus Verilog로 새 통합 테스트와 기존 파이프라인 회귀 테스트를 실행해 각각 `PASS`를 확인했으며, `w_clk` 변경 후 통합 테스트도 다시 `PASS`했습니다. Vivado 2021.2는 `top_tb`를 simulation top으로 인식했으나 기존 `compile.log` 파일 잠금으로 Behavioral Simulation 실행 전 중단됐으므로, 열려 있는 Vivado 세션을 닫은 뒤 GUI에서 재실행해야 합니다. 실물 보드 검증은 미실행입니다.
 
 ## 2026-11-30 · FND와 이벤트 USB-UART 출력 경로 통합
 
-- **담당·근거** — 김호철 작성 `fnd_controller.v`, 기존 이벤트 FIFO·프레임 조립·UART RTL, [FPGA 모듈 구조](FPGA_모듈구조.md)
+- **담당·근거** — 이세형 작성 `fnd_controller.v`, 기존 이벤트 FIFO·프레임 조립·UART RTL, [FPGA 모듈 구조](FPGA_모듈구조.md)
 - **문제** — FND 상태 표시와 이벤트 보존·22바이트 프레임·USB-UART 송신이 개별 모듈로 있어 시험 제어 Top에서 함께 사용할 연결점이 필요했습니다.
 - **판단과 변경** — 기존 FND 문자와 상태 코드를 유지하고 자리 선택을 100MHz 클록의 1ms enable로 연결했습니다. 새 `basys3_output_path`가 FND와 UART 파이프라인을 함께 인스턴스하고, overflow와 invalid를 FND 오류 표시와 UART `flags[3]`에 반영합니다. Vivado 프로젝트에 통합 모듈을 합성·구현·시뮬레이션 소스로 등록했습니다.
 - **검증** — 사용자 요청에 따라 시뮬레이션·합성·실물 검증은 미실행입니다. 빈 자리표시자인 시험 FSM과 이벤트 생성 RTL을 구현한 뒤 최종 Top 포트와 XDC를 연결해야 합니다.
