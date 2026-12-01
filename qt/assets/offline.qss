@@ -31,6 +31,7 @@ QSpinBox { background: #0F172A; border-radius: 6px; padding: 0 8px; }
 QPushButton:disabled, QPushButton#primary:disabled, QPushButton#stop:disabled, QSpinBox:disabled {
     background: #253146; color: #A8B5C7; border: 1px solid #475569;
 }
+QSpinBox[invalidInput="true"]:enabled { border-color: #FDA4AF; }
 QComboBox QAbstractItemView { background: #182338; color: #F1F5F9; selection-background-color: #334155; }
 QTextEdit#reason { color: #F1F5F9; background: transparent; border: 0; }
 QDialog { color: #F1F5F9; background: #182338; }

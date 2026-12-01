@@ -1,21 +1,43 @@
 #include "tcpobserver.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QUuid>
 #include <QStringDecoder>
 
 namespace {
 constexpr qint64 maxLineBytes = 16384;
 constexpr int initialTimeoutMs = 5000;
 constexpr int snapshotTimeoutMs = 500;
+constexpr int heartbeatMs = 100;
+constexpr int commandTimeoutMs = 2000;
+
+using Command = TcpObserver::Command;
+QString opcode(Command command)
+{
+    switch (command) {
+    case Command::ArmTest: return QStringLiteral("ARM_TEST");
+    case Command::StartReal: return QStringLiteral("START_REAL");
+    case Command::Stop: return QStringLiteral("STOP");
+    case Command::Reset: return QStringLiteral("RESET");
+    }
+    return {};
+}
 }
 
-TcpObserver::TcpObserver(const QString &host, quint16 port, QObject *parent)
-    : QObject(parent), host(host), port(port)
+TcpObserver::TcpObserver(const QString &host, quint16 port, QObject *parent, Profile profile)
+    : QObject(parent), selectedProfile(profile), host(host), port(port)
 {
     socket.setReadBufferSize(maxLineBytes);
     deadline.setSingleShot(true);
     deadline.setTimerType(Qt::PreciseTimer);
     retry.setSingleShot(true);
+    heartbeat.setInterval(heartbeatMs);
+    heartbeat.setTimerType(Qt::PreciseTimer);
+    connect(&heartbeat, &QTimer::timeout, this, [this] {
+        if (snapshotIsCurrent())
+            sendControl("control_heartbeat");
+    });
     connect(&retry, &QTimer::timeout, this, &TcpObserver::connectToServer);
     connect(&socket, &QTcpSocket::connected, this, [this] {
         deadline.start(initialTimeoutMs);
@@ -29,9 +51,11 @@ TcpObserver::TcpObserver(const QString &host, quint16 port, QObject *parent)
         loseConnection(socket.errorString());
     });
     connect(&deadline, &QTimer::timeout, this, [this] {
-        if (state() == State::Fresh)
+        if (state() == State::Fresh) {
+            heartbeat.stop();
+            lastSnapshot = {};
             setState(State::Stale);
-        else
+        } else
             loseConnection(state() == State::Connecting ? tr("TCP 연결 시간 초과") : tr("첫 스냅샷 수신 시간 초과"));
     });
 }
@@ -68,6 +92,16 @@ void TcpObserver::loseConnection(const QString &reason)
     if (state() == State::Disconnected)
         return;
     deadline.stop();
+    heartbeat.stop();
+    if (pending.contains(latestId)) {
+        latestStatus = "UNKNOWN_OUTCOME";
+        latestReason = "TCP_DISCONNECTED";
+    }
+    pending.clear();
+    latestId.clear();
+    lastSnapshot = {};
+    controlAllowed = false;
+    waitForNextSnapshot = false;
     errorText = reason;
     streamId.clear();
     streamSource.clear();
@@ -121,6 +155,17 @@ bool TcpObserver::acceptLine(const QByteArray &line)
             return false;
         streamId = id;
         streamSource = source;
+        latestCommand.clear();
+        latestStatus.clear();
+        latestReason.clear();
+        const auto capabilityField = data.value("capabilities");
+        const auto capabilities = capabilityField.toArray();
+        const bool readOnly = source == "replay" || capabilities.contains("replay") ||
+                              capabilities.contains("diagnostics_read_only");
+        const bool mock = selectedProfile == Profile::ArmMock || selectedProfile == Profile::VirtualCan;
+        controlAllowed = capabilityField.isArray() && !readOnly && ((mock && source == "mock" && capabilities.isEmpty()) ||
+            (selectedProfile == Profile::PowerOffTest && source == "live" &&
+             (capabilities.isEmpty() || capabilities.contains("can_control"))));
         lastSequence = sequence;
         emit statusChanged();
         return true;
@@ -146,11 +191,138 @@ bool TcpObserver::acceptLine(const QByteArray &line)
         // Deliver the first new snapshot before notifying views that the stream is fresh.
         const bool stateChanged = connectionState != State::Fresh;
         connectionState = State::Fresh;
+        lastSnapshot = data;
+        snapshotAge.start();
+        waitForNextSnapshot = false;
+        if (controlAllowed && !heartbeat.isActive())
+            startHeartbeat();
+        if (state() != State::Fresh)
+            return true;
         emit packetReceived(type, data, monoMs);
         if (stateChanged)
             emit statusChanged();
+    } else if (type == "control_result") {
+        finishCommand(data.value("request_id").toString(), data.value("status").toString(),
+                      data.value("reason").toString());
     } else if (type == "event" || type == "service") {
         emit packetReceived(type, data, monoMs);
     }
     return true;
+}
+
+bool TcpObserver::snapshotIsCurrent() const
+{
+    return state() == State::Fresh && snapshotAge.elapsed() < snapshotTimeoutMs;
+}
+
+void TcpObserver::startHeartbeat()
+{
+    if (sendControl("control_heartbeat"))
+        heartbeat.start();
+}
+
+bool TcpObserver::sendControl(const QString &type, QJsonObject data)
+{
+    if (!controlAllowed || socket.state() != QAbstractSocket::ConnectedState)
+        return false;
+    data.insert("stream_id", streamId);
+    const QJsonObject envelope{{"schema", "can-do/1.1"}, {"type", type}, {"data", data}};
+    const auto bytes = QJsonDocument(envelope).toJson(QJsonDocument::Compact) + '\n';
+    // An unsent heartbeat must not accumulate ahead of a later command.
+    if (socket.bytesToWrite() > 0 && type == "control_heartbeat")
+        return false;
+    if (socket.write(bytes) == bytes.size())
+        return true;
+    loseConnection(tr("TCP 송신 실패"));
+    return false;
+}
+
+bool TcpObserver::canRequest(Command command) const
+{
+    if (!controlAllowed || (state() != State::Fresh && state() != State::Stale))
+        return false;
+    if (command == Command::Stop)
+        return selectedProfile != Profile::ArmMock && !pending.values().contains(Command::Stop);
+    if (!snapshotIsCurrent() || !pending.isEmpty() || waitForNextSnapshot)
+        return false;
+    if (selectedProfile == Profile::ArmMock && command != Command::ArmTest)
+        return false;
+    if (command == Command::StartReal && selectedProfile != Profile::VirtualCan)
+        return false;
+
+    const auto motor = lastSnapshot.value("motor").toObject();
+    const auto op = lastSnapshot.value("operator").toObject();
+    const auto emergency = op.value("estop_active");
+    const auto mode = motor.value("mode");
+    const auto motorState = motor.value("state");
+    const bool modeKnown = mode == "REAL" || mode == "TEST";
+    const bool emergencyPermits = emergency == false ||
+                                  (command == Command::ArmTest && emergency.isNull());
+    if (motor.value("link") != "fresh" || op.value("link") != "fresh" ||
+        op.value("controls_ready") != true || !modeKnown || !emergencyPermits)
+        return false;
+    if (selectedProfile == Profile::PowerOffTest && mode != "TEST")
+        return false;
+    if (command == Command::Reset)
+        return motorState == "FAULT";
+    if (motorState != "STOPPED" || motor.value("fault_mask").toInteger(-1) != 0)
+        return false;
+    if (command == Command::StartReal)
+        return mode == "REAL";
+    return mode == "TEST";
+}
+
+void TcpObserver::request(Command command, int argument)
+{
+    if (!canRequest(command) ||
+        (command == Command::StartReal ? (argument < 1 || argument > maxTargetRpm) : argument != 0))
+        return;
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    latestId = id;
+    latestCommand = opcode(command);
+    latestStatus.clear();
+    latestReason.clear();
+    pending.insert(id, command);
+    if (sendControl("control_request", {{"request_id", id}, {"opcode", latestCommand}, {"argument", argument}})) {
+        QTimer::singleShot(commandTimeoutMs, Qt::PreciseTimer, this, [this, id] {
+            finishCommand(id, "UNKNOWN_OUTCOME", "RESULT_TIMEOUT");
+        });
+        emit commandChanged();
+    } else if (pending.contains(id)) {
+        finishCommand(id, "UNKNOWN_OUTCOME", "TCP_DISCONNECTED");
+    }
+}
+
+void TcpObserver::finishCommand(const QString &id, const QString &status, const QString &reason)
+{
+    if (!pending.contains(id))
+        return;
+    const bool accepted = status == "ACCEPTED";
+    if (!accepted && status != "COMPLETED" && status != "REJECTED" && status != "FAILED" &&
+        status != "UNKNOWN_OUTCOME")
+        return;
+    if (!accepted) {
+        pending.remove(id);
+        waitForNextSnapshot = true;
+    }
+    if (id == latestId) {
+        latestStatus = status;
+        latestReason = reason;
+    }
+    emit commandChanged();
+}
+
+QString TcpObserver::commandStatus() const
+{
+    if (latestCommand.isEmpty())
+        return {};
+    QString status;
+    if (latestStatus == "ACCEPTED") status = tr("수락 · 완료 대기");
+    else if (latestStatus == "COMPLETED") status = tr("처리 완료");
+    else if (latestStatus == "REJECTED") status = tr("거부");
+    else if (latestStatus == "FAILED") status = tr("실패");
+    else if (latestStatus == "UNKNOWN_OUTCOME") status = tr("결과 미확인");
+    else status = tr("응답 대기");
+    return latestCommand + QStringLiteral(" · ") + status +
+           (latestReason.isEmpty() ? QString() : QStringLiteral(" · ") + latestReason);
 }

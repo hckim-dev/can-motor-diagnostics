@@ -16,6 +16,7 @@ class MainWindow;
 QT_END_NAMESPACE
 
 class QComboBox;
+class QDialog;
 class QLabel;
 class QPushButton;
 class QSpinBox;
@@ -29,7 +30,8 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
-    void observeTcp(const QString &host, quint16 port);
+    void observeTcp(const QString &host, quint16 port,
+                    TcpObserver::Profile profile = TcpObserver::Profile::Observe);
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -48,6 +50,7 @@ private:
     void showCommandDetails();
     void refreshEvents();
     void showEventHistory();
+    void presentDetailsDialog(QDialog *dialog);
     void updateFocusRing();
 
     Ui::MainWindow *ui;
@@ -57,6 +60,7 @@ private:
     ObservedState observation;
     int pendingButton = -1;
     QComboBox *selector = nullptr;
+    QLabel *brandLabel = nullptr;
     QLabel *sourceLabel = nullptr;
     std::array<QLabel *, 5> serviceLabels{};
     QLabel *motorState = nullptr;
@@ -66,8 +70,10 @@ private:
     QLabel *estop = nullptr;
     QWidget *rpmSetting = nullptr;
     QSpinBox *rpm = nullptr;
+    bool rpmInputValid = true;
     std::array<QPushButton *, 3> buttons{};
     QLabel *command = nullptr;
+    QLabel *testFlow = nullptr;
     QPushButton *commandDetails = nullptr;
     QLabel *verdict = nullptr;
     QLabel *scenario = nullptr;

@@ -37,3 +37,22 @@ Windows의 Qt Creator에서 실행 인자로 `--host 127.0.0.1 --port 5000`을 �
 관측 중에는 조작 버튼이 비활성화됩니다. `hello` 뒤 첫 `snapshot`을 받으면 상태를 표시합니다. TCP가 끊기면 현재값을 지우고 재접속한 스트림의 첫 스냅샷을 기다립니다. 소켓이 열린 채 500ms 동안 스냅샷이 없어도 현재 수치는 만료됩니다.
 
 `CAN_DO_BUILD_QT_CHECKS=ON`으로 빌드한 `tcp_dashboard` 테스트는 로컬 TCP에서 분할·연속 수신, 16,384바이트 한계, 이벤트 중복, 만료와 재접속을 확인합니다. 통합 모의 진단·리플레이 실행은 [Backend 안내](../backend/README.md), 메시지 구조는 [TCP 규격](../docs/protocol.md)을 참고합니다.
+
+## 4단계 조작 목업
+
+먼저 WSL의 저장소 루트에서 시험 준비 목업을 실행합니다.
+
+```bash
+python3 -m backend.tcp_mock --control --host 127.0.0.1 --port 5000
+```
+
+Qt Creator 실행 인자에 `--host 127.0.0.1 --profile arm-mock`을 지정합니다. 시험 준비 버튼을 누른 뒤 명령의 처리 완료와 MCU 상태의 `TEST_ARMED`를 각각 확인합니다.
+
+| Qt 프로필 | 대응 Backend | 가능한 명령 |
+| --- | --- | --- |
+| `observe` | 기본값, 관측 서버와 리플레이 | 관측 |
+| `arm-mock` | `backend.tcp_mock --control` | 시험 준비 |
+| `virtual-can` | `backend.tcp_can_mock` | TEST 모드의 시험 준비, REAL 모드의 운전 시작, 정지·고장 해제 |
+| `power-off-test` | 실제 장치의 전원 차단 시험 프로필 | TEST 모드의 시험 준비·고장 해제와 정지 |
+
+조작 프로필은 대응하는 Backend에 연결할 때 지정합니다. 읽기 전용이나 리플레이를 알리는 서버에서는 heartbeat와 명령 송신이 차단됩니다. 현재 스트림의 첫 스냅샷부터 100ms 간격으로 heartbeat를 보내며, 스냅샷이 만료되면 중단합니다. 명령에는 개별 `request_id`를 부여합니다. Qt가 2초 안에 최종 응답을 받지 못하면 결과 미확인으로 표시하고, 재접속 후에는 새 클릭을 기다립니다. 실제 장치 검증은 5단계에서 진행합니다.

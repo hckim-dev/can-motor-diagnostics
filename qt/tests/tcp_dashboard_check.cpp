@@ -1,12 +1,20 @@
 #include "../mainwindow.h"
 #include "../tcpobserver.h"
 
+#include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
+#include <QSpinBox>
+#include <QUuid>
 #include <QTcpServer>
 #include <QTest>
 #include <QTextEdit>
@@ -62,6 +70,26 @@ QJsonObject controlSnapshot(const QString &mode = "TEST", const QString &state =
     return view;
 }
 
+struct ControlMessages
+{
+    QJsonArray heartbeats;
+    QJsonArray requests;
+
+    void read(QTcpSocket *peer)
+    {
+        while (peer->canReadLine()) {
+            const auto frame = QJsonDocument::fromJson(peer->readLine()).object();
+            const auto data = frame.value("data").toObject();
+            if (frame.value("schema") != "can-do/1.1")
+                continue;
+            if (frame.value("type") == "control_heartbeat")
+                heartbeats.append(data);
+            else if (frame.value("type") == "control_request")
+                requests.append(data);
+        }
+    }
+};
+
 QString label(const MainWindow &window, const char *name)
 {
     return window.findChild<QLabel *>(name)->text();
@@ -78,7 +106,16 @@ private slots:
     void frameLimitsAndValidation();
     void partialSamplesAndGraph();
     void verdictSurvivesEventHistoryLimit();
+    void armCommandAndBackendState();
+    void liveControlsFitCompactView();
+    void invalidRpmDoesNotStart();
+    void virtualStartStopAndReconnect();
+    void readOnlyOverridesProfile();
+    void rejectsCommandBeforeExpiryTimerRuns();
+    void commandPreconditions_data();
+    void commandPreconditions();
     void backendInterop();
+    void backendControlInterop();
 };
 
 void TcpDashboardCheck::framesAndRecovery()
@@ -300,6 +337,376 @@ void TcpDashboardCheck::verdictSurvivesEventHistoryLimit()
     QCOMPARE(model.dashboard().value("latency_ms").toInt(-1), 0);
 }
 
+void TcpDashboardCheck::armCommandAndBackendState()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.observeTcp("127.0.0.1", server.serverPort(), TcpObserver::Profile::ArmMock);
+    window.show();
+    auto *arm = window.findChild<QPushButton *>("primary");
+    auto *command = window.findChild<QLabel *>("command");
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    peer->write(hello());
+    QTest::qWait(120);
+    QCOMPARE(peer->bytesAvailable(), 0);
+    QVERIFY(!arm->isEnabled());
+    peer->write(packet("snapshot", 1, controlSnapshot("TEST", "STOPPED", false)));
+    ControlMessages wire;
+    QTRY_VERIFY((wire.read(peer), wire.heartbeats.size() >= 2));
+    QCOMPARE(wire.heartbeats.at(0).toObject().value("stream_id").toString(), QString("first"));
+    QVERIFY(wire.requests.isEmpty());
+    QVERIFY(!arm->isEnabled());
+
+    peer->write(packet("snapshot", 2, controlSnapshot()));
+    QTRY_VERIFY(arm->isEnabled());
+    QVERIFY(!window.findChild<QPushButton *>("stop")->isEnabled());
+    QVERIFY(!window.findChild<QPushButton *>("reset")->isEnabled());
+    arm->click();
+    arm->click();
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 1));
+    const auto req = wire.requests.at(0).toObject();
+    const QString id = req.value("request_id").toString();
+    QVERIFY(!QUuid::fromString(id).isNull());
+    QCOMPARE(req.value("stream_id").toString(), QString("first"));
+    QCOMPARE(req.value("opcode").toString(), QString("ARM_TEST"));
+    QCOMPARE(req.value("argument").toInt(-1), 0);
+    peer->write(packet("control_result", 3, {{"request_id", "wrong"}, {"status", "COMPLETED"}}) +
+                packet("control_result", 4, {{"request_id", id}, {"status", "ACCEPTED"}}));
+    QTRY_VERIFY(command->toolTip().contains("수락 · 완료 대기"));
+    QCOMPARE(label(window, "motorState"), QString("STOPPED"));
+    QVERIFY(!arm->isEnabled());
+    peer->write(packet("control_result", 5, {{"request_id", id}, {"status", "COMPLETED"}, {"reason", "OK"}}));
+    QTRY_VERIFY(command->toolTip().contains("처리 완료"));
+    QCOMPARE(label(window, "motorState"), QString("STOPPED"));
+    QVERIFY(!arm->isEnabled());
+    peer->write(packet("snapshot", 6, controlSnapshot("TEST", "TEST_ARMED")));
+    QTRY_VERIFY(label(window, "motorState").contains("TEST_ARMED"));
+    QCOMPARE(label(window, "testFlow"), QStringLiteral("Basys3 현장 시작 대기"));
+    peer->write(packet("snapshot", 7, controlSnapshot("TEST", "TEST_ACTIVE")));
+    QTRY_COMPARE(label(window, "testFlow"), QStringLiteral("시험 진행 중"));
+    peer->write(packet("snapshot", 8, snapshot(0, "fresh", "run-1", "RUNNING")) +
+                packet("event", 9, verdictEvent("pass", "run-1")));
+    QTRY_VERIFY(label(window, "verdict").contains("PASS"));
+    QVERIFY(label(window, "motorState").contains("FAULT"));
+    wire.read(peer);
+    QCOMPARE(wire.requests.size(), 1);
+}
+
+void TcpDashboardCheck::liveControlsFitCompactView()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.resize(1000, 600);
+    window.observeTcp("127.0.0.1", server.serverPort(), TcpObserver::Profile::VirtualCan);
+    window.show();
+    auto *scroll = window.findChild<QScrollArea *>("scrollArea");
+    auto *stop = window.findChild<QPushButton *>("stop");
+    auto *arm = window.findChild<QPushButton *>("primary");
+    auto *command = window.findChild<QLabel *>("command");
+    auto *details = window.findChild<QPushButton *>("commandDetails");
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    peer->write(hello() + packet("snapshot", 1, controlSnapshot()));
+    QTRY_VERIFY(arm->isEnabled());
+    const auto stopRect = QRect(stop->mapTo(scroll->viewport(), QPoint()), stop->size());
+    arm->click();
+    ControlMessages wire;
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 1));
+    const auto id = wire.requests.at(0).toObject().value("request_id");
+    const QString longReason = QStringLiteral("BACKEND_DIAGNOSTIC_DETAIL_").repeated(5);
+    peer->write(packet("control_result", 2, {{"request_id", id}, {"status", "COMPLETED"}, {"reason", longReason}}) +
+                packet("snapshot", 3, controlSnapshot("TEST", "TEST_ARMED")));
+    QTRY_VERIFY(details->isVisible());
+    const auto captureDir = qEnvironmentVariable("CAN_DO_LIVE_CAPTURE_DIR");
+    if (!captureDir.isEmpty()) {
+        QVERIFY(QDir().mkpath(captureDir));
+        QVERIFY(window.grab().save(QDir(captureDir).filePath("test-armed-1000x600.png")));
+    }
+
+    QVERIFY(scroll->viewport()->rect().contains(stopRect));
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    QCOMPARE(QRect(stop->mapTo(scroll->viewport(), QPoint()), stop->size()), stopRect);
+    auto *flow = window.findChild<QLabel *>("testFlow");
+    QVERIFY(flow);
+    QCOMPARE(flow->text(), QStringLiteral("Basys3 현장 시작 대기"));
+    QCOMPARE(label(window, "verdict"), QStringLiteral("FPGA 시작 대기"));
+    QVERIFY(flow->fontMetrics().horizontalAdvance(flow->text()) <= flow->contentsRect().width());
+    QVERIFY(command->text().contains("처리 완료"));
+    for (const auto size : {QSize(1280, 720), QSize(1440, 900), QSize(1000, 600)}) {
+        window.resize(size);
+        QCoreApplication::processEvents();
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        QVERIFY(scroll->viewport()->rect().contains(QRect(stop->mapTo(scroll->viewport(), QPoint()), stop->size())));
+        QCOMPARE(stop->height(), 44);
+    }
+    peer->write(packet("snapshot", 4, controlSnapshot("TEST", "TEST_ARMED")));
+
+    bool blockedByDialog = false;
+    QTimer::singleShot(50, &window, [&] {
+        if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+            blockedByDialog = true;
+            modal->close();
+        }
+    });
+    details->click();
+    QVERIFY(!blockedByDialog);
+    auto *dialog = window.findChild<QDialog *>("commandDetailsDialog");
+    QVERIFY(dialog && dialog->isVisible() && !dialog->isModal());
+    QVERIFY(dialog->findChild<QTextEdit *>("commandFullText")->toPlainText().contains(longReason));
+    const auto stopOnScreen = QRect(stop->mapToGlobal(QPoint()), stop->size());
+    QVERIFY(!dialog->frameGeometry().intersects(stopOnScreen));
+    QVERIFY(stop->isEnabled());
+    QTest::mouseClick(stop, Qt::LeftButton);
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 2));
+    QCOMPARE(wire.requests.at(1).toObject().value("opcode").toString(), QString("STOP"));
+
+    dialog->close();
+    QTimer::singleShot(50, &window, [&] {
+        if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+            blockedByDialog = true;
+            modal->close();
+        }
+    });
+    window.findChild<QPushButton *>("moreEvents")->click();
+    QVERIFY(!blockedByDialog);
+    auto *history = window.findChild<QDialog *>("eventHistoryDialog");
+    QVERIFY(history && history->isVisible() && !history->isModal());
+    QVERIFY(!history->frameGeometry().intersects(stopOnScreen));
+}
+
+void TcpDashboardCheck::invalidRpmDoesNotStart()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.observeTcp("127.0.0.1", server.serverPort(), TcpObserver::Profile::VirtualCan);
+    window.show();
+    auto *primary = window.findChild<QPushButton *>("primary");
+    auto *rpm = window.findChild<QSpinBox *>("rpmInput");
+    auto *editor = rpm->findChild<QLineEdit *>();
+    QVERIFY(editor);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    peer->write(hello() + packet("snapshot", 1, controlSnapshot("REAL")));
+    QTRY_VERIFY(primary->isEnabled());
+    editor->setFocus();
+    rpm->selectAll();
+    QTest::keyClick(editor, Qt::Key_Backspace);
+    QVERIFY(!rpm->hasAcceptableInput());
+    QVERIFY(!primary->isEnabled());
+    QVERIFY(rpm->property("invalidInput").toBool());
+    QVERIFY(label(window, "testFlow").contains("1–32767"));
+    QTest::mouseClick(primary, Qt::LeftButton);
+    ControlMessages wire;
+    QTest::qWait(60);
+    wire.read(peer);
+    QVERIFY(wire.requests.isEmpty());
+
+    editor->setFocus();
+    rpm->selectAll();
+    QTest::keyClicks(editor, "725");
+    QTRY_VERIFY(primary->isEnabled());
+    QVERIFY(!rpm->property("invalidInput").toBool());
+    QTest::mouseClick(primary, Qt::LeftButton);
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 1));
+    QCOMPARE(wire.requests.at(0).toObject().value("argument").toInt(), 725);
+}
+
+void TcpDashboardCheck::virtualStartStopAndReconnect()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.observeTcp("127.0.0.1", server.serverPort(), TcpObserver::Profile::VirtualCan);
+    window.show();
+    auto *start = window.findChild<QPushButton *>("primary");
+    auto *stop = window.findChild<QPushButton *>("stop");
+    auto *command = window.findChild<QLabel *>("command");
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    auto guarded = controlSnapshot("REAL");
+    auto op = guarded.value("operator").toObject();
+    op.insert("estop_active", QJsonValue());
+    guarded.insert("operator", op);
+    peer->write(hello() + packet("snapshot", 1, guarded));
+    QTRY_VERIFY(stop->isEnabled());
+    QVERIFY(!start->isEnabled());
+    peer->write(packet("snapshot", 2, controlSnapshot("REAL")));
+    QTRY_VERIFY(start->isEnabled());
+    window.findChild<QSpinBox *>("rpmInput")->setValue(725);
+    start->click();
+    QVERIFY(stop->isEnabled());
+    stop->click();
+    QVERIFY(!stop->isEnabled());
+
+    ControlMessages wire;
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 2));
+    const auto startReq = wire.requests.at(0).toObject();
+    const auto stopReq = wire.requests.at(1).toObject();
+    QCOMPARE(startReq.value("opcode").toString(), QString("START_REAL"));
+    QCOMPARE(startReq.value("argument").toInt(), 725);
+    QCOMPARE(stopReq.value("opcode").toString(), QString("STOP"));
+    QVERIFY(startReq.value("request_id") != stopReq.value("request_id"));
+    peer->write(packet("control_result", 3, {{"request_id", stopReq.value("request_id")},
+        {"status", "UNKNOWN_OUTCOME"}, {"reason", "STOP_INHIBIT_ONLY"}}));
+    QTRY_VERIFY(command->toolTip().contains("STOP_INHIBIT_ONLY"));
+    QVERIFY(command->toolTip().contains("결과 미확인"));
+    peer->write(packet("control_result", 4, {{"request_id", startReq.value("request_id")}, {"status", "FAILED"}}));
+    auto ready = controlSnapshot("REAL");
+    peer->write(packet("snapshot", 5, ready));
+    QTRY_VERIFY(start->isEnabled());
+    start->click();
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 3));
+    QTRY_VERIFY_WITH_TIMEOUT(command->toolTip().contains("RESULT_TIMEOUT"), 3500);
+    QCOMPARE(label(window, "metric0"), QStringLiteral("—"));
+    QVERIFY(stop->isEnabled());
+    wire.read(peer);
+    QCOMPARE(wire.requests.size(), 3);
+
+    peer->disconnectFromHost();
+    QTRY_VERIFY(!stop->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 3000);
+    auto *replacement = server.nextPendingConnection();
+    replacement->write(hello("second") + packet("snapshot", 1, ready, "second"));
+    ControlMessages reconnected;
+    QTRY_VERIFY((reconnected.read(replacement), reconnected.heartbeats.size() > 0));
+    QVERIFY(reconnected.requests.isEmpty());
+    QCOMPARE(reconnected.heartbeats.at(0).toObject().value("stream_id").toString(), QString("second"));
+    QVERIFY(!command->toolTip().contains("START_REAL"));
+}
+
+void TcpDashboardCheck::readOnlyOverridesProfile()
+{
+    using Profile = TcpObserver::Profile;
+    struct Case { Profile profile; QString source; QJsonArray capabilities; };
+    const QList<Case> cases{
+        {Profile::VirtualCan, "replay", {}},
+        {Profile::ArmMock, "mock", {"diagnostics_read_only"}},
+        {Profile::PowerOffTest, "live", {"can_control", "replay"}},
+        {Profile::VirtualCan, "live", {"can_control"}},
+        {Profile::Observe, "mock", {}}
+    };
+    for (const auto &test : cases) {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        MainWindow window;
+        window.observeTcp("127.0.0.1", server.serverPort(), test.profile);
+        window.show();
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *peer = server.nextPendingConnection();
+        peer->write(hello("first", test.source, test.capabilities) +
+                    packet("snapshot", 1, controlSnapshot("REAL"), "first", test.source));
+        QTRY_COMPARE(label(window, "service0"), QStringLiteral("Jetson 연결"));
+        for (const char *name : {"primary", "stop", "reset"}) {
+            auto *button = window.findChild<QPushButton *>(name);
+            QVERIFY(!button->isEnabled());
+            button->click();
+        }
+        QTest::qWait(140);
+        QCOMPARE(peer->bytesAvailable(), 0);
+    }
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.observeTcp("127.0.0.1", server.serverPort(), Profile::PowerOffTest);
+    window.show();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    peer->write(hello("first", "live", {"diagnostics", "can_control"}) +
+                packet("snapshot", 1, controlSnapshot("REAL"), "first", "live"));
+    QTRY_VERIFY(window.findChild<QPushButton *>("stop")->isEnabled());
+    QVERIFY(label(window, "source").contains("전원 차단 시험 전용"));
+    QVERIFY(!window.findChild<QPushButton *>("primary")->isEnabled());
+    peer->write(packet("snapshot", 2, controlSnapshot(), "first", "live"));
+    QTRY_VERIFY(window.findChild<QPushButton *>("primary")->isEnabled());
+    peer->write(packet("snapshot", 3, controlSnapshot("TEST", "FAULT"), "first", "live"));
+    QTRY_VERIFY(window.findChild<QPushButton *>("reset")->isEnabled());
+    QVERIFY(!window.findChild<QPushButton *>("primary")->isEnabled());
+    window.findChild<QPushButton *>("reset")->click();
+    ControlMessages wire;
+    QTRY_VERIFY((wire.read(peer), wire.requests.size() == 1));
+    const auto reset = wire.requests.at(0).toObject();
+    QCOMPARE(reset.value("opcode").toString(), QString("RESET"));
+    QCOMPARE(reset.value("argument").toInt(-1), 0);
+}
+
+void TcpDashboardCheck::rejectsCommandBeforeExpiryTimerRuns()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    TcpObserver observer("127.0.0.1", server.serverPort(), nullptr, TcpObserver::Profile::VirtualCan);
+    observer.start();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    peer->write(hello() + packet("snapshot", 1, controlSnapshot("REAL")));
+    QTRY_VERIFY(observer.canRequest(TcpObserver::Command::StartReal));
+    // Keep the event loop from delivering the snapshot timeout.
+    QTest::qSleep(520);
+    QCOMPARE(observer.state(), TcpObserver::State::Fresh);
+    observer.request(TcpObserver::Command::StartReal, 300);
+    QVERIFY(observer.commandStatus().isEmpty());
+    QTRY_COMPARE(observer.state(), TcpObserver::State::Stale);
+    ControlMessages wire;
+    wire.read(peer);
+    QVERIFY(wire.requests.isEmpty());
+}
+
+void TcpDashboardCheck::commandPreconditions_data()
+{
+    QTest::addColumn<QString>("mode");
+    QTest::addColumn<QString>("state");
+    QTest::addColumn<QJsonValue>("emergency");
+    QTest::addColumn<bool>("reset");
+    QTest::addColumn<bool>("allowed");
+    QTest::newRow("reset-unknown-mode") << QString("UNKNOWN") << QString("FAULT")
+        << QJsonValue(false) << true << false;
+    QTest::newRow("reset-known-mode") << QString("TEST") << QString("FAULT")
+        << QJsonValue(false) << true << true;
+    QTest::newRow("arm-unknown-estop") << QString("TEST") << QString("STOPPED")
+        << QJsonValue() << false << true;
+    QTest::newRow("arm-malformed-estop") << QString("TEST") << QString("STOPPED")
+        << QJsonValue(QString("true")) << false << false;
+    QTest::newRow("arm-missing-estop") << QString("TEST") << QString("STOPPED")
+        << QJsonValue(QJsonValue::Undefined) << false << false;
+    QTest::newRow("arm-active-estop") << QString("TEST") << QString("STOPPED")
+        << QJsonValue(true) << false << false;
+}
+
+void TcpDashboardCheck::commandPreconditions()
+{
+    QFETCH(QString, mode);
+    QFETCH(QString, state);
+    QFETCH(QJsonValue, emergency);
+    QFETCH(bool, reset);
+    QFETCH(bool, allowed);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    TcpObserver observer("127.0.0.1", server.serverPort(), nullptr, TcpObserver::Profile::VirtualCan);
+    observer.start();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    auto view = controlSnapshot(mode, state);
+    auto op = view.value("operator").toObject();
+    op.insert("estop_active", emergency);
+    view.insert("operator", op);
+    peer->write(hello() + packet("snapshot", 1, view));
+    QTRY_COMPARE(observer.state(), TcpObserver::State::Fresh);
+    const auto command = reset ? TcpObserver::Command::Reset : TcpObserver::Command::ArmTest;
+    QCOMPARE(observer.canRequest(command), allowed);
+    QVERIFY(observer.canRequest(TcpObserver::Command::Stop));
+    if (!allowed) {
+        observer.request(command);
+        QVERIFY(observer.commandStatus().isEmpty());
+        ControlMessages wire;
+        QTRY_VERIFY((wire.read(peer), wire.heartbeats.size() >= 2));
+        QVERIFY(wire.requests.isEmpty());
+    }
+}
+
 void TcpDashboardCheck::backendInterop()
 {
     bool valid = false;
@@ -307,7 +714,9 @@ void TcpDashboardCheck::backendInterop()
     if (!valid || !port)
         QSKIP("Set CAN_DO_TEST_PORT to run against the Python backend.");
     MainWindow window;
-    window.observeTcp("127.0.0.1", port);
+    const auto profile = qEnvironmentVariableIsSet("CAN_DO_EXPECT_REPLAY") ?
+        TcpObserver::Profile::VirtualCan : TcpObserver::Profile::Observe;
+    window.observeTcp("127.0.0.1", port, profile);
     window.show();
     QTRY_COMPARE_WITH_TIMEOUT(label(window, "service0"), QStringLiteral("Jetson 연결"), 10000);
     if (qEnvironmentVariableIsSet("CAN_DO_EXPECT_REPLAY"))
@@ -325,6 +734,33 @@ void TcpDashboardCheck::backendInterop()
     QTest::qWait(750);
     QCOMPARE(label(window, "service0"), QStringLiteral("Jetson 연결"));
     QVERIFY(!window.findChild<QPushButton *>("primary")->isEnabled());
+}
+
+void TcpDashboardCheck::backendControlInterop()
+{
+    bool valid = false;
+    const auto port = qEnvironmentVariable("CAN_DO_TEST_PORT").toUShort(&valid);
+    if (!valid || !port)
+        QSKIP("Set CAN_DO_TEST_PORT to run against a Python control mock.");
+    const auto variant = qEnvironmentVariable("CAN_DO_TEST_CONTROL");
+    const bool real = variant == "real";
+    const bool basic = variant == "arm";
+    MainWindow window;
+    window.observeTcp("127.0.0.1", port, basic ? TcpObserver::Profile::ArmMock : TcpObserver::Profile::VirtualCan);
+    window.show();
+    auto *primary = window.findChild<QPushButton *>("primary");
+    auto *stop = window.findChild<QPushButton *>("stop");
+    auto *command = window.findChild<QLabel *>("command");
+    QTRY_VERIFY_WITH_TIMEOUT(primary->isEnabled(), 10000);
+    QCOMPARE(stop->isEnabled(), !basic);
+    primary->click();
+    QTRY_VERIFY_WITH_TIMEOUT(command->toolTip().contains("처리 완료"), 4000);
+    QTRY_VERIFY(label(window, "motorState").contains(real ? "RUNNING" : "TEST_ARMED"));
+    if (!basic) {
+        stop->click();
+        QTRY_VERIFY(command->toolTip().startsWith("STOP"));
+        QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
+    }
 }
 
 QTEST_MAIN(TcpDashboardCheck)
