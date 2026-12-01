@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1230" viewBox="0 0 1600 1230" role="img" aria-labelledby="title desc">
   <title id="title">CAN DO FPGA RTL 모듈 연결도</title>
-  <desc id="desc">Basys3 입력에서 엔코더 출력 및 Jetson USB UART까지 FND를 포함한 10개 RTL 모듈, 신호 방향, 공통망과 응답 배선을 표시한다.</desc>
+  <desc id="desc">Jetson UART 시작 명령 수신, FPGA 자동 시험과 A/B 출력, 응답 계측, UART 이벤트 송신 및 FND 표시를 나타낸다.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#14544b"/>
@@ -29,7 +29,7 @@
   <text x="51" y="536" class="section">이벤트 보존 · 프레임 조립 · USB-UART</text>
   <rect x="230" y="151" width="246" height="117" rx="8" fill="#ffffff" stroke="#31545d"/>
   <text x="245" y="180" class="module">input_conditioner</text>
-  <text x="245" y="205" class="note">버튼·GPIO 입력 처리</text>
+  <text x="245" y="205" class="note">리셋·GPIO 입력 처리</text>
   <text x="245" y="231" class="signal">OUT [GPIO], [RST]</text>
   <rect x="675" y="147" width="255" height="122" rx="8" fill="#ffffff" stroke="#31545d"/>
   <text x="690" y="176" class="module">scenario_ctrl</text>
@@ -50,15 +50,16 @@
   <text x="690" y="447" class="signal">IN [GPIO], [TICK_US]</text>
   <text x="690" y="467" class="signal">OUT [CAPTURE]</text>
   <path d="M55 229 L230 229" class="wire"/>
-  <text x="63" y="153" class="signal">btn_start, btn_rst</text>
-  <text x="63" y="171" class="signal">sw[1:0]</text>
+  <text x="63" y="153" class="signal">btn_rst</text>
+  <text x="63" y="171" class="signal">STM32 GPIO</text>
   <text x="63" y="189" class="signal">test_ready</text>
   <text x="63" y="207" class="signal">diag_fault</text>
-  <path d="M476 222 L675 222" class="wire"/>
-  <text x="575" y="153" class="signal" text-anchor="middle">scenario_sel[1:0]</text>
-  <text x="575" y="171" class="signal" text-anchor="middle">start_pulse, ready</text>
-  <text x="575" y="189" class="signal" text-anchor="middle">ready_fall</text>
-  <text x="575" y="207" class="signal" text-anchor="middle">diag, diag_rise</text>
+  <path d="M476 248 L675 248" class="wire"/>
+  <text x="575" y="154" class="signal" text-anchor="middle">ready</text>
+  <text x="575" y="173" class="signal" text-anchor="middle">ready_rise</text>
+  <text x="575" y="192" class="signal" text-anchor="middle">ready_fall</text>
+  <text x="575" y="211" class="signal" text-anchor="middle">diag</text>
+  <text x="575" y="230" class="signal" text-anchor="middle">diag_rise</text>
   <path d="M930 222 L1134 222" class="wire"/>
   <text x="1032" y="211" class="signal" text-anchor="middle">wave_cmd</text>
   <path d="M1334 222 L1534 222" class="wire"/>
@@ -72,6 +73,14 @@
   <text x="93" y="391" class="signal">clk_100m</text>
   <path d="M92 402 L230 402" class="wire"/>
   <text x="55" y="430" class="note">모든 블록의 공통 클록</text>
+  <rect x="1150" y="342" width="335" height="118" rx="8" fill="#ffffff" stroke="#31545d"/>
+  <text x="1166" y="370" class="module">uart_rx + cmd_parser</text>
+  <text x="1166" y="396" class="note">Jetson 명령 수신·검증</text>
+  <text x="1166" y="423" class="signal">OUT [CMD] start/stop</text>
+  <path d="M1525 402 L1485 402" class="wire"/>
+  <text x="1515" y="380" class="signal" text-anchor="end">Jetson → uart_rx</text>
+  <path d="M1150 430 L1117 430 L1117 285 L818 285 L818 269" class="wire"/>
+  <text x="1030" y="306" class="signal" text-anchor="middle">[CMD] batch_start, batch_stop</text>
   <rect x="62" y="652" width="289" height="171" rx="8" fill="#ffffff" stroke="#31545d"/>
   <text x="77" y="681" class="module">event_scheduler</text>
   <text x="77" y="706" class="note">이벤트 스냅샷과 STATUS</text>
@@ -107,11 +116,12 @@
   <path d="M1444 823 L1444 844" class="wire"/>
   <text x="1438" y="869" class="signal" text-anchor="middle">uart_tx → Jetson USB</text>
   <text x="51" y="873" class="note">[이름]은 각 위치에 같은 이름을 붙인 공통망이다. 녹색은 입력·데이터, 적갈색은 회신·수락 신호다.</text>
-  <text x="51" y="900" class="signal">[GPIO] ready, diag, diag_rise   [TICK_US] tick_us[31:0]   [TICK_CE] tick_ce   [RST] rst   [OVERFLOW] overflow</text>
+  <text x="51" y="900" class="signal">[GPIO] ready, ready_rise, ready_fall, diag, diag_rise</text>
+  <text x="620" y="900" class="signal">[TICK_US] tick_us[31:0], [TICK_CE] tick_ce, [RST] rst, [OVERFLOW] overflow</text>
   <text x="51" y="923" class="signal">[RUN] start_evt, inject_evt, end_evt, abort_evt, scenario[7:0], phase[7:0], run_seq[15:0], invalid</text>
   <text x="1197" y="923" class="signal">[ABORT] aborted_hold</text>
   <text x="51" y="946" class="signal">[CAPTURE] diag_evt, t1_us[31:0], latency_us[31:0], timing_valid</text>
-  <text x="1315" y="945" class="note" text-anchor="middle">[RST] → 입력 처리 외 9개 블록</text>
+  <text x="1315" y="945" class="note" text-anchor="middle">[RST] → 전체 하위 블록</text>
   <rect x="32" y="968" width="1536" height="239" rx="8" fill="#f4f8fa" stroke="#a8bbc1"/>
   <text x="51" y="998" class="section">Basys3 보드 상태 표시</text>
   <rect x="790" y="1012" width="315" height="176" rx="8" fill="#ffffff" stroke="#31545d"/>

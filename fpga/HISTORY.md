@@ -1,5 +1,36 @@
 # FPGA 개발 기록
 
+## 2026-12-01 · 담당 FPGA 모듈 구조 작성
+
+- **담당·근거** — 사용자는 `FPGA_모듈구조.md`의 보드 입력 처리, 시험 제어, A/B 출력, 응답 계측을 본인 담당 범위로 지정했다. 관련 [모듈 구조](FPGA_모듈구조.md)와 [구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md)를 대조했다.
+- **문제** — 입력 동기화·시험 순서·엔코더 파형·응답 시간 계측의 경계가 불명확했고, 자동 배치 흐름과 회차별 시작 명령 설명이 서로 맞지 않았다.
+- **판단과 변경** — 네 담당 절에 신호 역할, 상태 전이, 세 시나리오 시간, 응답 지연 캡처 및 확인 항목을 정리했다. 한 번의 배치 시작 요청으로 NORMAL → NO_EDGE → GAP_500을 순서 실행하고 각 회차는 READY 재상승으로 게이트한다. UART 명령 프레임은 미정으로 남겼다.
+- **검증** — 시나리오 시간·파형·2 ms 입력 유예·u32 시간 차분을 구현 스펙과 대조했다. RTL 빌드, 시뮬레이션, Basys3 보드 검증은 미실행이다.
+
+### 브랜치 반영 명령 기록
+
+`git status --short`와 `git diff --stat`으로 변경을 확인했다. Vivado 임시 산출물은 스테이징에서 제외했다. 첫 푸시는 원격 브랜치가 앞서 거부되어 fetch/rebase로 통합했다. 최신 독립 테스트 Top과 XPR은 보존하고 로컬 기록·코어를 재적용했다.
+
+```powershell
+git add -A -- docs fpga 회로연결.svg ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/xsim.dir/**' ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/*.pb'
+git diff --cached --check
+git commit -m "FPGA 시험 설계 및 문서 정리"
+git push origin FPGA
+git fetch origin FPGA
+git rebase origin/FPGA
+git checkout --ours -- fpga/can_do_encoder_test/can_do_encoder_test.srcs/sources_1/new/top.v fpga/can_do_encoder_test/can_do_encoder_test.xpr
+git checkout --ours -- fpga/HISTORY.md
+git add -A -- docs fpga 회로연결.svg ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/xsim.dir/**' ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/*.pb'
+git -c core.editor=true rebase --continue
+git push origin FPGA
+```
+
+## 2026-12-01 · UART 프로토콜 외 시험 코어 초안
+
+- **담당·근거** — 사용자 지시: FPGA 시험을 UART 제어 방식으로 진행하고 명령 프로토콜은 미작성으로 남긴 채 나머지 시험 기능을 준비한다. [통신 규격](../docs/protocol.md), [구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md).
+- **판단과 변경** — 확정되지 않은 명령 파서·wire protocol은 추가하지 않고, 파서가 연결될 `batch_start`/`batch_stop` 인터페이스를 갖는 별도 `fpga_test_core`와 축소 시간 테스트벤치를 추가했다. 원격의 독립 UART/FND Top과 Vivado 테스트 설정은 보존해 코어를 아직 그 Top에 통합하지 않았다.
+- **검증** — `xvlog` 구문 분석과 `xelab` 정적 elaboration은 통과했다. xsim snapshot 생성은 generated C compile 단계에서 실패해 동작 시뮬레이션 미실행. Basys3 합성·보드 시험도 미실행이다.
+
 ## 2026-11-30 · 독립 시험 Top 통합 테스트벤치
 
 - **담당·근거** — 이세형 FPGA 작업, `top_tb.sv`, 기존 `event_uart_pipeline_tb.sv`

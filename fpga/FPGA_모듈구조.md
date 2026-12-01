@@ -1,6 +1,6 @@
 # CAN DO FPGA 모듈 구조
 
-[FPGA 구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md)의 기본 시나리오 3종, USB-UART 계측과 FND 표시을 기준으로 작성한 RTL 설계안이다. 모듈명과 포트명은 제안이며, 각 블록의 입력은 왼쪽, 출력은 오른쪽에 배치했다.
+[FPGA 구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md)의 기본 3종과 FND 표시를 기반으로, Jetson UART 명령에 따른 자동 시험 흐름을 반영한 RTL 설계안이다. 명령 프레임은 팀 협의 대상이다.
 
 ## Top 모듈 연결도
 
@@ -13,6 +13,7 @@
 | 연결 | 보내는 모듈 → 받는 모듈 | 신호 |
 | --- | --- | --- |
 | 엔코더 출력 제어 | `scenario_ctrl` → `encoder_ab` | `wave_cmd`로 시작·정상 재생·고정·복귀를 선택한다 |
+| 자동 시험 명령 | Jetson → `uart_rx` → `cmd_parser` → `scenario_ctrl` | 시작·중단 요청을 수신하고 검증해 제어기에 전달한다. 바이트 규격은 미확정이다 |
 | 주입 경계 및 DIAG 응답 | `scenario_ctrl` → `diag_capture` → `scenario_ctrl` | `inject_evt`에서 t0를 저장하고, 첫 DIAG 응답은 `diag_seen`으로 돌려준다 |
 | 시험 이벤트 송신 | `event_scheduler` → `event_fifo` → `frame_encoder` → `uart_tx` | 이벤트 레코드를 저장한 뒤 22바이트로 조립하여 Jetson에 보낸다. `event_pop`과 `byte_ready`는 반대 방향이다 |
 | 주기 상태 송신 | `event_scheduler` ↔ `frame_encoder` | `status_req/status_data`로 최신 STATUS를 직접 전달하고 `status_accept`를 돌려받는다 |
@@ -24,32 +25,34 @@
 | Top 포트 | 방향 | Basys3 핀 | 연결 |
 | --- | --- | --- | --- |
 | `clk_100m` | 입력 | W5, 10 ns | 모든 RTL 블록의 시스템 클록 |
-| `btn_start`, `btn_rst` | 입력 | btnC/U18, btnD/U17 후보 | 시험 시작, FPGA 로컬 리셋 |
-| `sw[1:0]` | 입력 | SW[1:0] | 대기 또는 시험 선택 |
+| `btn_rst` | 입력 | btnD/U17 후보 | FPGA 로컬 리셋. 동기화·안정 확인 후 내부 `rst` 생성 |
 | `test_ready`, `diag_fault` | 입력 | JB1/A14, JB2/A16 후보 | STM32의 시험 허가와 진단 상태 |
 | `enc_a`, `enc_b` | 출력 | JA1/J1, JA2/L2 | 74HC157을 거쳐 STM32 TIM4 PB6/PB7 |
-| `uart_tx` | 출력 | A18 | Basys3 내장 USB-UART를 거쳐 Jetson |
+| `uart_rx` | 입력 | B18 | Jetson → Basys3 내장 USB-UART. 바이트 수신·명령 해석은 프로토콜 확정 후 연결 |
+| `uart_tx` | 출력 | A18 | Basys3 내장 USB-UART → Jetson. 시험 이벤트 |
 | `an[3:0]`, `seg[7:0]` | 출력 | [v1.4 스펙 10.2절](../docs/FPGA_구현_스펙_v1.4.md#102-fnd-스캔과-핀-순서) | 보드 내장 4자리 FND, active-low |
 
 모든 하위 모듈은 `clk_100m`을 공유한다. `rst`는 입력 처리 모듈에서 생성해 나머지 블록에 배포한다. 아래 블록에서는 이 공통 포트를 생략했다. XDC의 후보 핀과 GPIO 전기 조건은 스펙 2·13절에 따라 현물 확인한다.
 
-## 1. 입력 처리 | `input_conditioner`
+## 1. 보드 입력 처리 | `input_conditioner`
 
 ```text
-               ┌─ input_conditioner ─────────────┐
-   btn_rst ───►│ 리셋 버튼 동기화·안정 확인      ├──► rst
- btn_start ───►│ 시작 버튼 디바운스·새 눌림 검출 ├──► start_pulse
-   sw[1:0] ───►│ 스위치 입력 동기화              ├──► scenario_sel[1:0]
-test_ready ───►│ READY 2단 동기화·하강 검출      ├──► ready, ready_fall
-diag_fault ───►│ DIAG 2단 동기화·상승 검출       ├──► diag, diag_rise
-               └─────────────────────────────────┘
+                ┌─ input_conditioner ──────────────────────┐
+   clk_100m ───►│ 모든 입력을 Basys3 클록 도메인에 맞춤   │
+    btn_rst ───►│ 동기화·안정 확인, active-high 내부 reset ├──► rst
+  test_ready ──►│ 2단 동기화·실제 LOW 확인·에지 검출      ├──► ready, ready_rise, ready_fall
+  diag_fault ──►│ 2단 동기화·실제 LOW 확인·상승 검출      ├──► diag, diag_rise
+                └──────────────────────────────────────────┘
 ```
 
-- READY와 DIAG는 각각 2단 동기화하고 해당 플롭에 `ASYNC_REG`를 적용한다. 이전 동기화 값과 현재 값을 비교해 1클록 에지 펄스를 만든다. DIAG 관측에는 버튼 디바운스를 적용하지 않는다.
-- 버튼은 20 ms 안정 확인이 초기 제안이다. 시작 버튼은 해제 후 새로 눌렀을 때만 `start_pulse`를 낸다. 로컬 리셋 버튼은 FPGA 세션을 초기화한다. 리셋 버튼 안정 확인에는 100 MHz 클록을 사용하므로 리셋되는 `timebase`에 대한 의존성이 없다.
-- `scenario_sel` 값은 00 대기, 01 NORMAL, 10 NO_EDGE, 11 GAP_500이다. 실제 회차에 쓸 값은 시험 제어 모듈이 수락 시 저장한다.
+- **입력과 방향** — `btn_rst`, `test_ready`, `diag_fault`는 Top의 비동기 보드 입력이다. `batch_start`와 `batch_stop`은 UART 바이트 파서를 통해 생성될 내부 1클록 요청 펄스다. 이 신호의 UART 바이트·opcode·응답 규칙은 여기서 정의하지 않는다.
+- **동기화** — `test_ready`와 `diag_fault` 각각에 2단 플립플롭 동기화를 적용하고 동기화 레지스터에 `ASYNC_REG="TRUE"` 속성을 둔다. 레벨·에지 판정은 동기화된 값에만 수행한다. DIAG는 짧은 응답을 놓치지 않도록 디바운스하지 않는다.
+- **부팅 기준** — 리셋 해제 뒤 동기화가 유효해질 때까지 `ready_rise`와 `diag_rise`를 내지 않는다. 실제 동기화된 LOW를 한 번 관측한 뒤에만 다음 HIGH 전이를 새 상승으로 인정한다. 따라서 전원 투입 때 이미 HIGH인 READY를 새 ARM으로 오인하지 않는다. DIAG도 실제 LOW를 확인한 후 상승을 검출한다.
+- **READY 이벤트** — `ready`는 동기화된 현재 레벨이고, `ready_rise`와 `ready_fall`은 각각 정확히 한 `clk_100m` 주기의 펄스다. `scenario_ctrl`은 새 READY 상승만 다음 회차의 준비 근거로 사용한다.
+- **로컬 리셋** — Basys3 `btn_rst`는 동기화하고 초기값 20 ms 동안 안정된 눌림을 확인한다. 버튼을 누르는 동안 내부 `rst`를 활성화하고, 해제 후 안정 상태를 확인한 다음 나머지 블록 동작을 허용한다. 버튼이 계속 눌렸거나 READY가 계속 HIGH인 상태만으로 시험을 시작하지 않는다. 실제 보드 버튼의 active level은 Top/XDC에서 한 번 맞춘다.
+- 이 블록은 시험 명령을 해석하지 않는다. UART 파서는 `batch_start`·`batch_stop` 펄스를 만들고, 실행 허가·순서·중복 처리는 `scenario_ctrl`이 담당한다.
 
-**단위 확인** 부팅 중 버튼 유지, 해제 후 새 눌림, READY 하강과 DIAG 상승의 펄스 폭을 확인한다. (V01, V07, V11)
+**검증 항목** reset 중 이벤트 펄스 비활성, 동기화 후 1클록 에지 펄스, 부팅 시 HIGH 무시, 실제 LOW 뒤 상승만 수락, READY 상승·하강, DIAG 상승의 인접·동시 도착을 확인한다.
 
 ## 2. 공통 시간 기준 | `timebase`
 
@@ -70,10 +73,12 @@ clk_100m ───►│ 0~99 분주 카운터           ├──► tick_ce
 
 ```text
                    ┌─ scenario_ctrl ─────────────┐
-     start_pulse ─►│ 시작 조건 검사              ├──► start_evt
-scenario_sel[1:0]─►│ 시나리오·회차 레지스터      ├──► scenario[7:0], run_seq[15:0]
-ready, ready_fall─►│                             │
-  diag, diag_rise─►│ 시험 상태 FSM               ├──► phase[7:0], wave_cmd
+batch_start/stop ─►│ 배치 상태·시나리오 순서     ├──► start_evt
+          ready ─►│ 시나리오·회차 레지스터      ├──► scenario[7:0], run_seq[15:0]
+     ready_rise ─►│ READY 상승 확인             │
+     ready_fall ─►│ READY 하강 확인             │
+           diag ─►│ 시험 상태 FSM              ├──► phase[7:0], wave_cmd
+      diag_rise ─►│ DIAG 상승 확인             │
         diag_seen─►│ READY 하강 유예·재수락 검사 ├──► aborted_hold
     tick_us[31:0]─►│ baseline·관측·GAP 마감 비교 ├──► inject_evt, end_evt, abort_evt
          overflow─►│ 새 실행 차단                ├──► invalid
@@ -82,10 +87,10 @@ ready, ready_fall─►│                             │
 
 | 내부 상태 | 이 모듈이 하는 일 | wire phase |
 | --- | --- | --- |
-| IDLE | 새 준비 확인 후 READY=1, DIAG=0, 새 버튼 눌림, 유효 시나리오, overflow 없음, 사용 가능한 run_seq를 검사한다 | 0 |
+| IDLE | 유효한 배치 시작 요청을 수락하고 NORMAL부터 순서 실행을 준비한다. READY LOW를 확인한 뒤 새 상승·DIAG=0·overflow 없음·run_seq 유효를 확인한다 | 0 |
 | BASELINE | scenario를 고정하고 run_seq를 증가시킨다. `START`와 `start_evt`를 같은 클록에 발생시켜 정상 A/B와 BASELINE_START를 시작한다 | 1 |
 | OBSERVE | 시작 후 1,000 ms에 `inject_evt`를 발생시킨다. NORMAL은 `RUN`, NO_EDGE와 GAP_500은 `HOLD`로 제어한다 | 2 |
-| COMPLETED | 관측 마감에 `end_evt`를 1회 발생시킨다. NORMAL은 READY가 내려갈 때까지 `RUN`을 유지한다 | 3 |
+| COMPLETED | 관측 마감에 `end_evt`를 1회 발생시킨다. NORMAL은 READY가 내려갈 때까지 `RUN`을 유지한다. 회차를 마치면 다음 시나리오를 선택하고 새 READY 상승을 기다린다. GAP_500 종료 뒤 배치를 완료한다 | 3 |
 | ABORTED_HOLD | 중단이 확정되면 `abort_evt`를 1회 발생시키고 상태가 유지되는 동안 `aborted_hold`를 HIGH로 둔다. A/B를 00으로 복귀시키는 방식은 스펙 13절의 제안이다 | 3 제안 |
 | INVALID_HOLD | overflow 등으로 다음 시작을 차단하고 invalid를 알린다. 내부 상태를 기존 wire phase 범위로 매핑한다 | 기존 0~3 |
 
@@ -95,11 +100,13 @@ ready, ready_fall─►│                             │
 | NO_EDGE | HOLD 시작 | HOLD 유지 | 2,000 ms |
 | GAP_500 | HOLD 시작 | RESUME 후 RUN | 2,000 ms |
 
-- 실행 중 스위치 변경과 새 시작은 현재 회차에 영향을 주지 않는다. 다음 실행은 이전 회차 종료, READY LOW 이후 새 상승, 버튼 해제 후 새 눌림을 확인한다. 고장 때 이미 내려간 READY와 다음 ARM을 구분한다. 리셋 직후에도 기존 READY HIGH만으로 시작하지 않는다.
+- 배치 시작 요청 한 번으로 NORMAL → NO_EDGE → GAP_500 순서를 자동 진행한다. 각 회차는 별도의 run_seq와 기존 UART scenario ID를 사용한다. 회차 종료 뒤 실제 READY LOW를 확인하고, 다음 새 상승과 DIAG LOW를 기다린 뒤 다음 시나리오를 시작한다. FPGA는 이 전이에서 추가 배치 시작 요청을 요구하지 않는다.
+- READY가 다시 상승하기 전까지 기다리는 동안 Jetson/STM32 쪽의 회차 재준비가 끝나야 한다. READY를 다시 올리는 구체적 CAN 동작과 각 회차 사이의 보드 동작은 해당 담당 영역에서 정한다. 상태·응답이 불명확하면 대기하고 A/B 출력을 자동 재시작하지 않는다.
+- 실행 중 중복 시작 요청은 현재 배치에 영향을 주지 않는다. 중단 요청은 진행 중 회차를 중단하고 배치를 종료한다. 명령 바이트·응답·재전송 중복 방지·UART 단절 처리는 프로토콜 확정 전까지 미정이다.
 - 실행 중 READY 하강과 DIAG 상승이 겹치면 같은 클록의 `diag_rise`도 확인한다. DIAG가 아직 없으면 최대 2,000 µs 유예한다. 고장 시나리오의 주입 후 DIAG가 확인되면 예정된 GAP 복귀와 END까지 진행한다. 유예 만료에도 DIAG가 없으면 ABORT한다.
 - 유예 중 A/B 유지와, 고장 시나리오 END 후 READY LOW에서 00 복귀는 스펙 13절 협의 항목이다. 순번은 idle=0, 첫 회차=1의 제안을 적용한다. 65535 소진 후 재사용에는 로컬 리셋과 새 세션이 필요하다.
 
-**단위 확인** 버튼 중복·스위치 변경, READY 재수락, DIAG와 READY의 도착 순서 교환, 무응답 ABORT, run_seq 소진을 확인한다. (V01, V07, V08, V11, V14)
+**단위 확인** 한 번의 시작으로 3개 시나리오 순서 실행, 회차 사이 새 READY 필요, 중복 시작 무시, DIAG와 READY의 도착 순서 교환, 중단 및 run_seq 소진을 확인한다.
 
 ## 4. 엔코더 출력 | `encoder_ab`
 
@@ -242,7 +249,12 @@ invalid, overflow ►│ 오류 코드·7세그먼트 디코더         ├─�
 | 신호 또는 묶음 | 보내는 블록 | 받는 블록 |
 | --- | --- | --- |
 | `rst` | input_conditioner | 나머지 RTL 블록 |
-| `ready, ready_fall, diag, diag_rise, start_pulse, scenario_sel` | input_conditioner | scenario_ctrl. diag_rise는 diag_capture에도 연결하고, ready·diag는 event_scheduler와 fnd_controller에도 연결 |
+| `ready` | input_conditioner | scenario_ctrl, event_scheduler, fnd_controller |
+| `ready_rise` | input_conditioner | scenario_ctrl |
+| `ready_fall` | input_conditioner | scenario_ctrl |
+| `diag` | input_conditioner | scenario_ctrl, event_scheduler, fnd_controller |
+| `diag_rise` | input_conditioner | scenario_ctrl, diag_capture |
+| `uart_rx` → 수신 바이트 → `batch_start, batch_stop` | Jetson → uart_rx → cmd_parser | scenario_ctrl. 명령 규격은 협의 대상 |
 | `tick_ce, tick_us` | timebase | tick_ce는 encoder_ab와 fnd_controller. tick_us는 scenario_ctrl, diag_capture, event_scheduler |
 | `wave_cmd` | scenario_ctrl | encoder_ab |
 | `start_evt, inject_evt, scenario, phase` | scenario_ctrl | diag_capture, event_scheduler |
