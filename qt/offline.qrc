@@ -1,0 +1,6 @@
+<RCC>
+ <qresource prefix="/offline">
+  <file alias="UI_samples.json">assets/UI_samples.json</file>
+  <file alias="offline.qss">assets/offline.qss</file>
+ </qresource>
+</RCC>

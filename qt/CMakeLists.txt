@@ -1,17 +1,21 @@
-﻿cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.19)
 project(qt LANGUAGES CXX)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
 
 qt_standard_project_setup()
+set(CMAKE_AUTORCC ON)
 
-qt_add_executable(qt
-    WIN32 MACOSX_BUNDLE
-    main.cpp
+set(dashboard_sources
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
+    rpmplot.cpp
+    rpmplot.h
+    offline.qrc
 )
+
+qt_add_executable(qt WIN32 MACOSX_BUNDLE main.cpp ${dashboard_sources})
 
 target_link_libraries(qt
     PRIVATE
@@ -31,3 +35,17 @@ qt_generate_deploy_app_script(
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${deploy_script})
+
+option(CAN_DO_BUILD_QT_CHECKS "Build the Qt dashboard checks" OFF)
+if(CAN_DO_BUILD_QT_CHECKS)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+    enable_testing()
+    qt_add_executable(offline_dashboard_check tests/offline_dashboard_check.cpp ${dashboard_sources})
+    target_link_libraries(offline_dashboard_check PRIVATE Qt::Widgets Qt::Test)
+    foreach(scale IN ITEMS 1 1.25)
+        add_test(NAME offline_dashboard_${scale}
+            COMMAND offline_dashboard_check -o offline_dashboard_${scale}.log,txt)
+        set_tests_properties(offline_dashboard_${scale} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+    endforeach()
+endif()

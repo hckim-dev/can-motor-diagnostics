@@ -1,0 +1,44 @@
+QWidget#dashboard, QMainWindow, QScrollArea { background: #0F172A; }
+QFrame[card="true"] {
+    background: #182338; border: 1px solid #334155; border-radius: 12px;
+}
+QLabel { color: #F1F5F9; background: transparent; border: 0; }
+QLabel[tone="muted"], QLabel[tone="neutral"] { color: #A8B5C7; }
+QLabel[tone="accent"] { color: #5EEAD4; }
+QLabel[tone="good"] { color: #86EFAC; }
+QLabel[tone="attention"] { color: #FCD34D; }
+QLabel[tone="danger"] { color: #FDA4AF; }
+QLabel[role="heading"] { font-size: 16px; font-weight: 600; }
+QLabel[role="brand"], QLabel[role="verdict"] { font-size: 24px; font-weight: 700; }
+QLabel[role="rpm"] { font-size: 36px; font-weight: 700; }
+QLabel[role="number"] { font-size: 24px; font-weight: 600; }
+QLabel[role="service"], QLabel[role="caption"] { font-size: 12px; }
+QLabel[role="service"], QLabel#motorState { font-weight: 600; }
+
+QPushButton, QComboBox, QSpinBox {
+    background: #182338; color: #F1F5F9; border: 1px solid #718096;
+    border-radius: 8px; padding: 0 12px; font-size: 14px; font-weight: 600;
+}
+QPushButton:hover { background: #24334A; }
+QPushButton:pressed { background: #304057; }
+QPushButton#primary { background: #5EEAD4; color: #0F172A; border-color: #5EEAD4; }
+QPushButton#primary:hover { background: #99F6E4; }
+QPushButton#primary:pressed { background: #2DD4BF; }
+QPushButton#stop { color: #FDA4AF; border-color: #FDA4AF; }
+QPushButton#stop:hover { background: #382538; }
+QPushButton#stop:pressed { background: #4B293B; }
+QSpinBox { background: #0F172A; border-radius: 6px; padding: 0 8px; }
+QPushButton:disabled, QPushButton#primary:disabled, QPushButton#stop:disabled, QSpinBox:disabled {
+    background: #253146; color: #A8B5C7; border: 1px solid #475569;
+}
+QComboBox QAbstractItemView { background: #182338; color: #F1F5F9; selection-background-color: #334155; }
+QTextEdit#reason { color: #F1F5F9; background: transparent; border: 0; }
+QDialog { color: #F1F5F9; background: #182338; }
+QPushButton#commandDetails { font-size: 12px; padding: 0 5px; }
+QTextEdit#commandFullText, QTableWidget#eventHistory {
+    background: #0F172A; color: #F1F5F9; border: 1px solid #334155; gridline-color: #334155;
+    selection-background-color: #334155; selection-color: #F1F5F9;
+}
+QTableWidget#eventHistory QHeaderView::section {
+    background: #182338; color: #A8B5C7; border: 0; border-bottom: 1px solid #334155; padding: 5px;
+}
