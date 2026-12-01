@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="967" viewBox="0 0 1460 967">
-<rect width="1460" height="967" fill="#f1f5f9"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="1430" viewBox="0 0 1460 1430">
+<rect width="1460" height="1430" fill="#f1f5f9"/>
 <g font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif">
 <text x="45" y="58" font-size="35" fill="#17283a" font-weight="bold">CAN DO · 18 × 29홀 만능기판 배치</text>
 <text x="46" y="93" font-size="19" fill="#17283a" >부품면 좌표 위에 납땜면 점퍼선을 표시   /   왼쪽 위 A1</text>
@@ -573,14 +573,15 @@
 <circle cx="1291" cy="563" r="4" fill="#86a99b"/>
 <circle cx="1337" cy="563" r="4" fill="#86a99b"/>
 <circle cx="1383" cy="563" r="4" fill="#86a99b"/>
+<polyline points="187,333 187,306 647,306 647,333" fill="none" stroke="#142f2b" stroke-width="7"/><polyline points="187,333 187,306 647,306 647,333" fill="none" stroke="#ffbd86" stroke-width="3"/>
 <polyline points="555,241 548,241 548,333 555,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
 <polyline points="555,241 548,241 548,333 555,333" fill="none" stroke="#ff8181" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="647,333 647,348 1006,348 1015,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
 <polyline points="647,333 647,348 1006,348 1015,333" fill="none" stroke="#ffbd86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points="509,402 500,390 174,390 174,343 187,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
-<polyline points="509,402 500,390 174,390 174,343 187,333" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points="555,402 555,399 225,399 225,350 233,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
-<polyline points="555,402 555,399 225,399 225,350 233,333" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="509,402 500,390 274,390 274,343 279,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
+<polyline points="509,402 500,390 274,390 274,343 279,333" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="555,402 555,399 318,399 318,350 325,333" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
+<polyline points="555,402 555,399 318,399 318,350 325,333" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="371,333 371,276 187,276 187,241" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
 <polyline points="371,333 371,276 187,276 187,241" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="417,333 417,289 233,289 233,241" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
@@ -597,8 +598,8 @@
 <polyline points="601,241 621,252 621,527 601,540" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="601,333 606,346 606,520 601,540" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
 <polyline points="601,333 606,346 606,520 601,540" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points="325,333 325,523 585,523 601,540" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
-<polyline points="325,333 325,523 585,523 601,540" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="233,333 233,523 585,523 601,540" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
+<polyline points="233,333 233,523 585,523 601,540" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="1061,333 1061,348 1175,348 1175,515 629,515 601,540" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
 <polyline points="1061,333 1061,348 1175,348 1175,515 629,515 601,540" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="1153,471 1153,529 638,529 601,540" fill="none" stroke="#142f2b" stroke-width="7" stroke-linejoin="round"/>
@@ -614,7 +615,7 @@
 <text x="543" y="229" font-size="15" fill="#83c5ff" font-weight="bold">J1 · 5V 입력</text>
 <circle cx="555" cy="241" r="8" fill="#83c5ff" stroke="#142f2b" stroke-width="2"/><circle cx="555" cy="241" r="2.7" fill="#142f2b"/>
 <circle cx="601" cy="241" r="8" fill="#83c5ff" stroke="#142f2b" stroke-width="2"/><circle cx="601" cy="241" r="2.7" fill="#142f2b"/>
-<text x="175" y="321" font-size="15" fill="#ffd166" font-weight="bold">J4 · CAN 트랜시버</text>
+<text x="175" y="321" font-size="15" fill="#ffd166" font-weight="bold">J4 · WCMCU-230 하네스</text>
 <circle cx="187" cy="333" r="8" fill="#ffd166" stroke="#142f2b" stroke-width="2"/><circle cx="187" cy="333" r="2.7" fill="#142f2b"/>
 <circle cx="233" cy="333" r="8" fill="#ffd166" stroke="#142f2b" stroke-width="2"/><circle cx="233" cy="333" r="2.7" fill="#142f2b"/>
 <circle cx="279" cy="333" r="8" fill="#ffd166" stroke="#142f2b" stroke-width="2"/><circle cx="279" cy="333" r="2.7" fill="#142f2b"/>
@@ -648,20 +649,49 @@
 <text x="50" y="654" font-size="15" fill="#17283a" >D3 CANH  ·  D4 CANL  ·  D5 CAN_GND*</text>
 <text x="750" y="632" font-size="17" fill="#17283a" font-weight="bold">J1 · 5V 입력</text>
 <text x="750" y="654" font-size="15" fill="#17283a" >D11 5V+  ·  D12 GND</text>
-<text x="50" y="682" font-size="17" fill="#17283a" font-weight="bold">J4 · CAN 트랜시버</text>
-<text x="50" y="704" font-size="15" fill="#17283a" >H3 TXD  ·  H4 RXD  ·  H5 VCC*  ·  H6 GND  ·  H7 CANH  ·  H8 CANL</text>
+<text x="50" y="682" font-size="17" fill="#17283a" font-weight="bold">J4 · WCMCU-230 하네스</text>
+<text x="50" y="704" font-size="15" fill="#17283a" >H3 3V3  ·  H4 GND  ·  H5 CTX  ·  H6 CRX  ·  H7 CANH  ·  H8 CANL</text>
 <text x="750" y="682" font-size="17" fill="#17283a" font-weight="bold">MCU 전원</text>
 <text x="750" y="704" font-size="15" fill="#17283a" >H11 E5V  ·  H12 GND  ·  H13 3V3</text>
 <text x="50" y="732" font-size="17" fill="#17283a" font-weight="bold">J2 · INA226 논리</text>
 <text x="50" y="754" font-size="15" fill="#17283a" >H21 VCC  ·  H22 GND  ·  H23 SCL  ·  H24 SDA</text>
 <text x="750" y="732" font-size="17" fill="#17283a" font-weight="bold">MCU 신호</text>
-<text x="750" y="754" font-size="15" fill="#17283a" >K10 CAN_TX  ·  K11 CAN_RX  ·  K12 SCL  ·  K13 SDA  ·  K14 PWM_A  ·  K15 PWM_B</text>
+<text x="750" y="754" font-size="15" fill="#17283a" >K10 PA12  ·  K11 PA11  ·  K12 PB10  ·  K13 PB11  ·  K14 PA8  ·  K15 PA9</text>
 <text x="50" y="782" font-size="17" fill="#17283a" font-weight="bold">J3 · MDD3A 제어</text>
-<text x="50" y="804" font-size="15" fill="#17283a" >N22 PWM_A  ·  N23 PWM_B  ·  N24 GND</text>
+<text x="50" y="804" font-size="15" fill="#17283a" >N22 M1A (제어)  ·  N23 M1B (제어)  ·  N24 GND</text>
 <text x="750" y="782" font-size="17" fill="#17283a" font-weight="bold">GND 분배</text>
 <text x="750" y="804" font-size="15" fill="#17283a" >Q12 GND  ·  Q13 6V−*</text>
-<text x="50" y="843" font-size="16" fill="#17283a" >* 트랜시버 VCC와 공통 GND는 실물 사양 확인 후 연결. 기판을 좌우로 뒤집으면 납땜면의 A1은 오른쪽 위.</text>
+<text x="50" y="843" font-size="16" fill="#17283a" >* 점선의 공통 GND는 실물 접지 조건을 확인한 뒤 연결. 기판을 좌우로 뒤집으면 납땜면의 A1은 오른쪽 위.</text>
 <text x="50" y="873" font-size="16" fill="#17283a" >6V 모터 전력선은 기판 밖에 배치   6V+ → 퓨즈 → 차단 접점 → INA226 션트 → MDD3A VB+</text>
 <text x="50" y="911" font-size="17" font-weight="bold" fill="#17283a">실선은 절연 점퍼선 · 점선은 조건부 GND · 선이 교차해도 연결하지 않음</text>
-<text x="50" y="939" font-size="16" fill="#17283a">H5는 트랜시버 VCC. 모듈 사양에 따라 H13(3.3V) 또는 D11(5V) 한 곳에서만 연결.</text>
+<text x="50" y="939" font-size="16" fill="#17283a">H3 ↔ H13은 3.3V. J4의 H3~H8은 확인한 WCMCU-230 실물 핀 순서 기준.</text>
+<rect x="42" y="963" width="1380" height="433" rx="16" fill="#fff" stroke="#cbd5e1"/>
+<text x="64" y="1004" font-size="25" fill="#17283a" font-weight="bold">장치 쪽 핀 이름과 연결 위치</text>
+<text x="64" y="1040" font-size="19" fill="#17283a" font-weight="bold">NUCLEO-F103RB</text>
+<text x="64" y="1064" font-size="16" fill="#17283a">E5V (CN7-6) ↔ H11    GND (CN7-8) ↔ H12    3V3 (CN7-16) ↔ H13</text>
+<text x="64" y="1086" font-size="16" fill="#17283a">CAN_TX PA12 (CN10-12) ↔ K10    CAN_RX PA11 (CN10-14) ↔ K11</text>
+<text x="64" y="1108" font-size="16" fill="#17283a">SCL PB10 (CN10-25) ↔ K12    SDA PB11 (CN10-18) ↔ K13</text>
+<text x="64" y="1130" font-size="16" fill="#17283a">PWM_A PA8 (CN10-23) ↔ K14    PWM_B PA9 (CN10-21) ↔ K15</text>
+<text x="64" y="1152" font-size="16" fill="#17283a">엔코더 A: PB6 (CN10-17)    엔코더 B: PB7 (CN7-21) → 기존 MUX 연결</text>
+<text x="64" y="1196" font-size="19" fill="#17283a" font-weight="bold">INA226 모듈</text>
+<text x="64" y="1220" font-size="16" fill="#17283a">VCC ↔ H21    GND ↔ H22    SCL ↔ H23    SDA ↔ H24</text>
+<text x="64" y="1242" font-size="16" fill="#17283a">션트형 IN+ ← 차단 접점    IN− → VB+    VBUS(별도 노출 시) → VB+</text>
+<text x="64" y="1264" font-size="16" fill="#17283a">INPUT± / OUTPUT± 타입은 실물 단자도 확인    ALERT(노출 시): 미사용</text>
+<text x="64" y="1308" font-size="19" fill="#17283a" font-weight="bold">전원 공급기 · USB-CAN · Jetson</text>
+<text x="64" y="1332" font-size="16" fill="#17283a">5V + ↔ D11    5V − ↔ D12    6V + → 퓨즈    6V − → MDD3A VB−</text>
+<text x="64" y="1354" font-size="16" fill="#17283a">USB-CAN H ↔ D3    L ↔ D4    버스 GND(조건부) ↔ D5</text>
+<text x="64" y="1376" font-size="16" fill="#17283a">USB-CAN USB → Jetson USB 호스트 포트    Jetson 전원 → 전용 어댑터</text>
+<text x="755" y="1040" font-size="19" fill="#17283a" font-weight="bold">MDD3A · 모터 채널 1</text>
+<text x="755" y="1064" font-size="16" fill="#17283a">제어 헤더 M1A ↔ N22    M1B ↔ N23    GND ↔ N24</text>
+<text x="755" y="1086" font-size="16" fill="#17283a">제어 헤더 5V0, M2A, M2B: 미사용</text>
+<text x="755" y="1108" font-size="16" fill="#17283a">전원 단자 VB+ ← INA226 션트 하류    VB− ← 6V 공급기 −</text>
+<text x="755" y="1130" font-size="16" fill="#17283a">모터 출력 M1A ↔ FIT0482 모터선 1    M1B ↔ 모터선 2</text>
+<text x="755" y="1152" font-size="16" fill="#17283a">모터 출력 M2A / M2B: 미사용</text>
+<text x="755" y="1196" font-size="19" fill="#17283a" font-weight="bold">FIT0482 · 모터와 엔코더</text>
+<text x="755" y="1220" font-size="16" fill="#17283a">모터선 1 / 2 → MDD3A 모터 출력 M1A / M1B</text>
+<text x="755" y="1242" font-size="16" fill="#17283a">엔코더 VCC / GND → 기존 엔코더 전원 / GND</text>
+<text x="755" y="1264" font-size="16" fill="#17283a">엔코더 A / B → 기존 REAL/TEST MUX A / B 입력</text>
+<text x="755" y="1308" font-size="19" fill="#17283a" font-weight="bold">WCMCU-230 · 실물 핀 순서</text>
+<text x="755" y="1332" font-size="16" fill="#17283a">3V3 ↔ H3    GND ↔ H4    CTX ↔ H5    CRX ↔ H6</text>
+<text x="755" y="1354" font-size="16" fill="#17283a">CANH ↔ H7    CANL ↔ H8</text>
 </g></svg>

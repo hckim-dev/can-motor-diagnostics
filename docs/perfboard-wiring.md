@@ -48,7 +48,7 @@ NUCLEO-F103RB, INA226, CAN 트랜시버를 연결하는 **신호·전원 분배 
 | J1 · 5V 입력 | D11 = 5V+, D12 = GND |
 | MCU 전원 헤더 | H11 = E5V, H12 = GND, H13 = 3V3 |
 | MCU 신호 헤더 | K10 = CAN_TX, K11 = CAN_RX, K12 = SCL, K13 = SDA, K14 = PWM_A, K15 = PWM_B |
-| J4 · CAN 트랜시버 하네스 | H3 = TXD, H4 = RXD, H5 = VCC, H6 = GND, H7 = CANH, H8 = CANL |
+| J4 · WCMCU-230 하네스 | H3 = 3V3, H4 = GND, H5 = CTX, H6 = CRX, H7 = CANH, H8 = CANL |
 | J5 · USB-CAN 방향 | D3 = CANH, D4 = CANL, D5 = CAN_GND(필요 시) |
 | J2 · INA226 논리 하네스 | H21 = VCC, H22 = GND, H23 = SCL, H24 = SDA |
 | J3 · MDD3A 제어 하네스 | N22 = PWM_A, N23 = PWM_B, N24 = GND |
@@ -60,13 +60,15 @@ NUCLEO-F103RB, INA226, CAN 트랜시버를 연결하는 **신호·전원 분배 
 |---|---|
 | 5V 입력 → E5V | D11 ↔ H11 |
 | INA226 논리 전원 | H13 ↔ H21 |
-| 논리 GND | D12, H12, H6, H22, N24를 Q12 공통점에 연결 |
-| CAN TXD / RXD | K10 ↔ H3 / K11 ↔ H4 |
+| 논리 GND | D12, H12, H4, H22, N24를 Q12 공통점에 연결 |
+| CAN TXD / RXD | K10 ↔ H5 / K11 ↔ H6 |
 | CANH / CANL | H7 ↔ D3 / H8 ↔ D4, 두 선을 함께 짧게 배선 |
 | I²C SCL / SDA | K12 ↔ H23 / K13 ↔ H24 |
 | PWM A / B | K14 ↔ N22 / K15 ↔ N23 |
 | 조건부 GND | 공통 접지 허용 시 Q12 ↔ Q13을 잇고 Q13에서 6V 음극 분배점으로 연결. USB-CAN 버스 기준선이 필요한 경우 D5 ↔ Q12 |
-| 트랜시버 VCC | H5 ↔ H13 또는 D11 중 **실물 사양에 맞는 한 곳**. 별도 VIO/EN/STB가 있는 모듈은 모듈 사양에 맞춰 하네스에 핀 추가 |
+| WCMCU-230 전원 | H3 ↔ H13(3.3V). D11(5V)과 연결하지 않음 |
+
+J4의 H3~H8은 사용자가 확인한 실물 순서인 **3V3 → GND → CTX → CRX → CANH → CANL**에 맞췄다. 하네스를 연결할 때 각 핀의 실크를 대조한다. 직접 장착하려면 실물 헤더의 피치와 배치도 대조한다. [TI SN65HVD230 데이터시트](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf)
 
 J5에서 USB-CAN까지 CANH/L은 트위스트 페어로 묶고 왼쪽으로 뺀다. INA226 션트·6V 단자·MDD3A·모터 연결은 기판 오른쪽 바깥에 배치한다. J3의 GND는 제어 신호 기준이며, 6V 전류의 직접 리턴은 공급기 음극과 MDD3A VB− 사이 전선이다. CAN 종단은 모듈과 USB-CAN의 기존 구성부터 확인한다. 커넥터를 끼우기 전에 연결표의 각 쌍에 연속성이 있고 인접 패드끼리 단락이 없는지 멀티미터로 확인한다.
 
@@ -94,7 +96,7 @@ J5에서 USB-CAN까지 CANH/L은 트위스트 페어로 묶고 왼쪽으로 뺀�
 | J1 · 5V 2핀 | 5V+/− → E5V/GND | 6V 커넥터와 다른 키 또는 명확한 표시 |
 | J2 · I²C 4핀 | Nucleo의 3V3/GND/SDA/SCL → INA226 논리 VCC/GND/SDA/SCL | 모듈이 3.3V 공급을 지원하고 SDA/SCL 풀업이 3.3V에 연결되는지 확인. 6V 션트 경로와 논리 VCC는 분리 |
 | J3 · PWM 3핀 | Nucleo PWM_A/PWM_B/GND → MDD3A **제어 헤더** M1A/M1B/GND | 펌웨어 핀 대조. MDD3A의 5V0은 출력이므로 외부 5V와 연결하지 않음 |
-| J4 · CAN 논리 4핀 이상 | Nucleo CAN_TX → TXD, RXD → CAN_RX, 전원/GND → 트랜시버 | 트랜시버 모델의 VCC, VIO 또는 RXD 레벨, EN/STB 동작 확인. MCU의 실제 CAN 핀과 remap 설정 확인 |
+| J4 · WCMCU-230 | Nucleo CAN_TX → CTX, CRX → CAN_RX, 3.3V/GND → 모듈 3V3/GND | 실물 실크와 MCU의 CAN 핀·remap 설정을 확인 |
 | J5 · CAN 버스 3핀 | CANH → H, CANL → L, 필요 시 CAN_GND → 버스 측 GND | USB-CAN 모델의 절연 및 GND 단자 역할 확인 |
 | J6 · 모터 전력 2핀 | MDD3A **나사 출력 단자** M1A/M1B → FIT0482 모터 전원선 두 가닥 | 제어 헤더와 동일한 실크가 있으므로 단자 위치로 구분. 모터 단자를 GND에 직결하지 않음 |
 
