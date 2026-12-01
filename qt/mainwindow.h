@@ -1,6 +1,9 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "observedstate.h"
+#include "tcpobserver.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMainWindow>
@@ -26,6 +29,7 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+    void observeTcp(const QString &host, quint16 port);
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -38,6 +42,7 @@ private:
     void buildEvents();
     void selectSample(int index);
     void renderSample();
+    void renderObservation();
     void renderButtons();
     void showLocalRequest(int buttonIndex);
     void showCommandDetails();
@@ -48,6 +53,8 @@ private:
     Ui::MainWindow *ui;
     QJsonArray samples;
     QJsonObject sample;
+    TcpObserver *tcpObserver = nullptr;
+    ObservedState observation;
     int pendingButton = -1;
     QComboBox *selector = nullptr;
     QLabel *sourceLabel = nullptr;

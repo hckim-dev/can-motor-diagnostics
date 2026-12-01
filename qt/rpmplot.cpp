@@ -28,10 +28,29 @@ RpmPlot::RpmPlot(QWidget *parent)
     setAccessibleName(tr("최근 30초 회전 속도 그래프"));
 }
 
-void RpmPlot::setSeries(const QJsonArray &values, const QString &source)
+void RpmPlot::setSeries(const QJsonArray &values, const QString &source, bool scaleToValues)
 {
     series = values;
     sourceLabel = source;
+    tickStep = 100;
+    firstTick = 0;
+    lastTick = 400;
+    if (scaleToValues) {
+        double maximum = 0;
+        double minimum = 0;
+        for (const auto row : series) {
+            const auto values = row.toArray();
+            maximum = qMax(maximum, qMax(values.at(0).toDouble(), values.at(1).toDouble()));
+            minimum = qMin(minimum, qMin(values.at(0).toDouble(), values.at(1).toDouble()));
+        }
+        const int stepsAboveZero = minimum < 0 ? 2 : 4;
+        const double limit = minimum < 0 ? qMax(maximum, -minimum) : maximum;
+        while (limit > stepsAboveZero * tickStep && tickStep < 100000)
+            tickStep *= 2;
+        lastTick = stepsAboveZero * tickStep;
+        if (minimum < 0)
+            firstTick = -lastTick;
+    }
     update();
 }
 
@@ -47,11 +66,11 @@ void RpmPlot::paintEvent(QPaintEvent *)
     const int lastIndex = qMax(1, int(series.size()) - 1);
     const auto point = [&](int index, double value) {
         return QPointF(plot.left() + index * plot.width() / lastIndex,
-                       plot.bottom() - value * plot.height() / 400.0);
+                       plot.bottom() - (value - firstTick) * plot.height() / (lastTick - firstTick));
     };
 
     painter.fillRect(plot, background);
-    for (int tick = 0; tick <= 400; tick += 100) {
+    for (int tick = firstTick; tick <= lastTick; tick += tickStep) {
         painter.setPen(grid);
         painter.drawLine(point(0, tick), point(lastIndex, tick));
         painter.setPen(muted);

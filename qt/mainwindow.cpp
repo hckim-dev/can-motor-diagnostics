@@ -150,6 +150,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    delete tcpObserver;
     disconnect(qApp, nullptr, this, nullptr);
     disconnect(ui->scrollArea->horizontalScrollBar(), nullptr, this, nullptr);
     disconnect(ui->scrollArea->verticalScrollBar(), nullptr, this, nullptr);
@@ -409,7 +410,7 @@ void MainWindow::buildEvents()
 
 void MainWindow::selectSample(int index)
 {
-    if (index < 0 || index >= samples.size())
+    if (tcpObserver || index < 0 || index >= samples.size())
         return;
     sample = samples.at(index).toObject();
     pendingButton = -1;
@@ -420,13 +421,46 @@ void MainWindow::selectSample(int index)
     updateFocusRing();
 }
 
+void MainWindow::observeTcp(const QString &host, quint16 port)
+{
+    if (tcpObserver)
+        return;
+
+    tcpObserver = new TcpObserver(host, port, this);
+    selector->hide();
+    setPreviewText(command, tr("TCP 관측 중 · 읽기 전용"));
+    connect(tcpObserver, &TcpObserver::statusChanged, this, [this] {
+        const auto state = tcpObserver->state();
+        if (state == TcpObserver::State::Fresh)
+            return;
+        if (state == TcpObserver::State::Stale)
+            observation.expireSnapshot();
+        else
+            observation.clearStream();
+        renderObservation();
+    });
+    connect(tcpObserver, &TcpObserver::packetReceived, this,
+            [this](const QString &type, const QJsonObject &data, qint64 monoMs) {
+        if (observation.receive(type, data, monoMs))
+            renderObservation();
+    });
+    tcpObserver->start();
+}
+
+void MainWindow::renderObservation()
+{
+    sample = observation.dashboard();
+    renderSample();
+}
+
 void MainWindow::renderSample()
 {
     const QString id = sample.value("id").toString();
     const QString mode = sample.value("mode").toString();
     const QString state = sample.value("motor").toString();
     const QString test = sample.value("test").toString();
-    const bool replay = id == "11_replay";
+    const auto tcpState = tcpObserver ? tcpObserver->state() : TcpObserver::State::Disconnected;
+    const bool replay = tcpObserver ? tcpObserver->source() == "replay" : id == "11_replay";
     const bool lost = id == "10_lost";
     const bool reconnecting = id == "12_reconnected";
     const bool stale = state == "UNKNOWN" && !lost && !reconnecting;
@@ -436,15 +470,33 @@ void MainWindow::renderSample()
         if (status == "OK") return tr("정상");
         if (status == "DISABLED") return tr("꺼짐");
         if (status == "DEGRADED") return tr("주의");
+        if (tcpObserver && status == "OFFLINE") return tr("끊김");
         return tr("미확인");
     };
     const std::array<QString, 5> serviceNames{QStringLiteral("Jetson"), QStringLiteral("STM32"),
                                               QStringLiteral("FPGA"), tr("기록"), QStringLiteral("AI")};
-    const std::array<QString, 5> serviceValues{
+    std::array<QString, 5> serviceValues{
         lost ? tr("끊김") : tr("연결"),
         lost || reconnecting ? tr("미확인") : stale ? tr("만료") : tr("수신 중"),
         serviceState("fpga"), serviceState("log"), serviceState("ai")
     };
+    if (tcpObserver) {
+        switch (tcpState) {
+        case TcpObserver::State::Connecting: serviceValues[0] = tr("연결 중"); break;
+        case TcpObserver::State::Waiting: serviceValues[0] = tr("상태 대기"); break;
+        case TcpObserver::State::Fresh: serviceValues[0] = tr("연결"); break;
+        case TcpObserver::State::Stale: serviceValues[0] = tr("상태 만료"); break;
+        case TcpObserver::State::Disconnected: serviceValues[0] = tr("끊김"); break;
+        }
+        const auto motorLink = sample.value("link");
+        serviceValues[1] = motorLink == "fresh" ? tr("수신 중") : motorLink == "stale" ? tr("만료") :
+                           motorLink == "offline" ? tr("끊김") : tr("미확인");
+        serviceLabels[0]->setToolTip(tcpObserver->error());
+        const auto reasons = sample.value("service_reasons").toObject();
+        serviceLabels[2]->setToolTip(reasons.value("fpga").toString());
+        serviceLabels[3]->setToolTip(reasons.value("log").toString());
+        serviceLabels[4]->setToolTip(reasons.value("ai").toString());
+    }
     for (size_t index = 0; index < serviceLabels.size(); ++index) {
         const auto &value = serviceValues[index];
         serviceLabels[index]->setText(serviceNames[index] + (replay && index ? tr(" 기록 · ") : " ") + value);
@@ -452,29 +504,53 @@ void MainWindow::renderSample()
                    value == tr("주의") ? "attention" : value == tr("미확인") || value == tr("꺼짐") ||
                    value == tr("연결 중") || value == tr("상태 대기") ? "muted" : "good");
     }
-    sourceLabel->setText(tr("모의 화면   ·   %1").arg(mode) + (replay ? tr("   ·   읽기 전용") : QString()));
+    if (tcpObserver) {
+        const QString streamSource = tcpObserver->source();
+        const QString origin = replay ? tr("재생") : streamSource == "mock" ? tr("목업") : tr("관측");
+        sourceLabel->setText(tr("%1   ·   %2   ·   읽기 전용").arg(origin, mode));
+    } else {
+        sourceLabel->setText(tr("모의 화면   ·   %1").arg(mode) + (replay ? tr("   ·   읽기 전용") : QString()));
+    }
 
-    const QString fault = sample.value("fault_label").toString();
+    QString fault = sample.value("fault_label").toString();
+    if (tcpObserver) {
+        const auto mask = sample.value("fault_mask");
+        if (!mask.isDouble())
+            fault = tr("고장 미확인");
+        else if (mask.toInteger() != 0)
+            fault = tr("고장 0x%1").arg(mask.toInteger(), 0, 16);
+    }
     motorState->setText(state + (fault.isEmpty() ? QString() : QStringLiteral(" · ") + fault));
     setTone(motorState, state == "FAULT" ? "danger" :
                          state == "STOPPED" || state == "UNKNOWN" ? "neutral" : "accent");
-    const QString source = mode == "REAL" ? tr("실측 RPM") :
-                           mode == "TEST" ? tr("시험 신호 RPM") : tr("RPM · 출처 미확인");
+    const QString sampleMode = tcpObserver ? sample.value("rpm_source").toString() : mode;
+    const QString source = sampleMode == "REAL" ? tr("실측 RPM") :
+                           sampleMode == "TEST" ? tr("시험 신호 RPM") : tr("RPM · 출처 미확인");
     rpmSource->setText(source);
     const std::array<const char *, 4> keys{"current_rpm", "target_rpm", "current_ma", "bus_v"};
     for (size_t index = 0; index < keys.size(); ++index)
-        metricValues[index]->setText(numberText(sample.value(QLatin1String(keys[index])), index == 3 ? 1 : 0));
-    rpmPlot->setSeries(sample.value("graph_rpm_target_500ms").toArray(), source);
+        metricValues[index]->setText(numberText(sample.value(QLatin1String(keys[index])), index == 3 ? (tcpObserver ? 3 : 1) : 0));
+    rpmPlot->setSeries(sample.value("graph_rpm_target_500ms").toArray(), source, tcpObserver != nullptr);
 
     const auto emergency = sample.value("estop_active");
     estop->setText(tr("비상정지  %1").arg(!emergency.isBool() ? tr("미확인") :
                                         emergency.toBool() ? tr("작동") : tr("해제")));
     setTone(estop, !emergency.isBool() ? "attention" : emergency.toBool() ? "danger" : "muted");
-    rpmSetting->setVisible(mode == "REAL");
+    rpmSetting->setVisible(!tcpObserver && mode == "REAL");
     renderButtons();
 
-    const QString prefix = (test == "PASS" || test == "FAIL") ? test + QStringLiteral("  ") : QString();
-    verdict->setText(prefix + sample.value("title").toString());
+    const QString prefix = !tcpObserver && (test == "PASS" || test == "FAIL") ? test + QStringLiteral("  ") : QString();
+    if (tcpObserver) {
+        static const QHash<QString, QString> titles{
+            {"IDLE", tr("시험 대기")}, {"RUNNING", tr("시험 진행 중")}, {"PASS", tr("PASS  통과")},
+            {"FAIL", tr("FAIL  실패")}, {"INCONCLUSIVE", tr("판정 불가")}, {"ABORTED", tr("시험 중단")},
+            {"UNKNOWN", tr("상태 미확인")}
+        };
+        verdict->setText(titles.value(test, test));
+        verdict->setToolTip(sample.value("run_id").toString());
+    } else {
+        verdict->setText(prefix + sample.value("title").toString());
+    }
     setTone(verdict, test == "PASS" ? "good" : test == "FAIL" ? "danger" :
                      test == "INCONCLUSIVE" ? "attention" :
                      test == "ARMED" || test == "ACTIVE" || test == "RUNNING" ? "accent" : "neutral");
@@ -484,9 +560,19 @@ void MainWindow::renderSample()
         reason->setPlainText(reasonText);
     const auto response = sample.value("latency_ms");
     const auto limit = sample.value("limit_ms");
-    QString latencyText = response.isDouble() ? tr("%1 ms").arg(numberText(response)) : missing;
+    const auto latencyNumber = [this](const QJsonValue &value) {
+        QString formatted = numberText(value, tcpObserver ? 3 : 0);
+        if (tcpObserver && formatted.contains('.')) {
+            while (formatted.endsWith('0'))
+                formatted.chop(1);
+            if (formatted.endsWith('.'))
+                formatted.chop(1);
+        }
+        return formatted;
+    };
+    QString latencyText = response.isDouble() ? tr("%1 ms").arg(latencyNumber(response)) : missing;
     if (response.isDouble() && limit.isDouble())
-        latencyText += tr("   /   허용 %1 ms").arg(numberText(limit));
+        latencyText += tr("   /   허용 %1 ms").arg(latencyNumber(limit));
     latency->setText(tr("FPGA 응답   %1").arg(latencyText));
     latency->setVisible(test == "PASS" || test == "FAIL" || test == "INCONCLUSIVE" ||
                         test == "ABORTED" || test == "ACTIVE" || test == "RUNNING");
@@ -505,6 +591,15 @@ void MainWindow::renderSample()
 
 void MainWindow::renderButtons()
 {
+    if (tcpObserver) {
+        buttons[0]->setText(tr("시작"));
+        buttons[1]->setText(tr("정지"));
+        buttons[2]->setText(tr("복구"));
+        for (auto *button : buttons)
+            button->setEnabled(false);
+        rpm->setEnabled(false);
+        return;
+    }
     const auto choices = sample.value("buttons").toArray();
     const auto emergency = sample.value("estop_active");
     const bool cleared = emergency.isBool() && !emergency.toBool();
@@ -524,7 +619,7 @@ void MainWindow::renderButtons()
 
 void MainWindow::showLocalRequest(int buttonIndex)
 {
-    if (!buttons[buttonIndex]->isEnabled())
+    if (tcpObserver || !buttons[buttonIndex]->isEnabled())
         return;
 
     QString text = buttons[buttonIndex]->text();
