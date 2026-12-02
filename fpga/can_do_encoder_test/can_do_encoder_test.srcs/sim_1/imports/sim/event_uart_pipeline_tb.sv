@@ -96,6 +96,7 @@ module event_uart_pipeline_tb;
     endtask
 
     initial begin
+        $display("TEST 2/3: event preservation and frame assembly");
         expected[0]  = 8'hA5;
         expected[1]  = 8'h5A;
         expected[2]  = 8'h01;
@@ -179,7 +180,7 @@ module event_uart_pipeline_tb;
         if (pipeline_overflow !== 1'b0)
             $fatal(1, "Pipeline overflowed during one-frame test");
 
-        $display("PASS: FIFO order/overflow, 22-byte golden frame, CRC, UART 8N1");
+        $display("PASS 2/3: FIFO order/overflow, 22-byte golden frame, CRC, UART 8N1");
         $finish;
     end
 

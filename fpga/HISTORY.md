@@ -1,5 +1,25 @@
 # FPGA 개발 기록
 
+## 2026-12-02 · 입력·시험제어 및 테스트벤치 검토용 푸시
+
+- **판단과 변경** — 사용자는 작성된 FPGA 기능과 테스트벤치를 두 사람이 검토할 수 있도록 Git에 올리고, 사용 명령도 기록해 달라고 요청했다. Vivado 임시 시뮬레이션 파일은 검토 대상에서 제외한다.
+- **명령 기록** — `git status --short`, `git diff --stat`으로 변경을 확인한 후 아래 명령을 사용한다.
+
+```powershell
+git add -A -- fpga ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/xsim.dir/**' ':(exclude)fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/*.pb'
+git diff --cached --check
+git commit -m "입력·시험제어 및 검증 벤치 추가"
+git push origin FPGA
+```
+
+- **검증 상태** — 테스트벤치 정적 분석은 시도했지만 Vivado 생성 C 컴파일 오류로 동작 시뮬레이션은 수행되지 않았다. 리뷰어는 실행 결과와 Basys3 연동을 별도로 확인해야 한다.
+
+## 2026-12-01 · 시험 제어 RTL과 세 영역 테스트벤치
+
+- **담당·근거** — 사용자 지시와 [모듈 구조](FPGA_모듈구조.md), [구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md), [로컬 파형 명세 v1.5](../docs/FPGA_구현_스펙_v1.5.md).
+- **판단과 변경** — 기존 `input_conditioner.v`는 수정하지 않았다. `scenario_ctrl.v`에 UART 배치 순서, READY/DIAG 유예, STOP, 로컬 파형 조작을 작성하고 `encoder_ab.v`와 `diag_capture.v`를 추가했다. 검증은 입력·시험제어·A/B·DIAG 묶음, Git의 이벤트 FIFO·프레임 파이프라인, Git의 FND RTL 세 영역으로 나눴다. 재현 명령은 `fpga/can_do_encoder_test/run_unit_tests.ps1`에 뒀다.
+- **검증** — Vivado 2020.2 `xvlog`가 세 테스트벤치를 모두 분석했고 `xelab`도 각 설계의 정적 elaboration을 마쳤다. 세 테스트 모두 생성 C 파일 컴파일 단계에서 `[XSIM 43-3409]`로 종료되어 동작 시뮬레이션 결과는 없다. Basys3 보드 검증도 미실행이다.
+
 ## 2026-12-01 · Basys3 로컬 파형 디버깅 명세
 
 - **담당·근거** — 사용자 요청, 기존 UART 배치 흐름, Basys3 XDC, [FPGA 구현 스펙 v1.5](../docs/FPGA_구현_스펙_v1.5.md).
