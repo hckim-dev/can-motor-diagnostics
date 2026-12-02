@@ -1,5 +1,46 @@
 # FPGA 개발 기록
 
+## 2026-12-02 · FPGA 단독 동작 확인과 브랜치 업로드
+
+- **담당·근거** — 사용자가 현재 하드웨어에서 정상 동작한다고 보고하고 `hckim-dev/can-motor-diagnostics`의 `FPGA` 브랜치 업로드를 요청했다. STM32 연결 검증은 다음 날 진행할 예정이라고 밝혔다.
+- **검증 상태** — FPGA 단독 보드 동작은 사용자 확인 결과로 기록한다. 실제 계측 파형·주기·UART 로그는 이번 보고에 제공되지 않았으므로 수치 검증 완료로 확대하지 않는다. 앞선 Icarus 통합·입력·스케줄러 검사와 Vivado 합성·배치·배선 결과는 위 관련 기록을 따른다. STM32 READY/DIAG 연동은 미실행이다.
+- **업로드 범위** — FPGA RTL, 신규 검증 벤치, XPR/XDC, 실행 스크립트와 README/HISTORY만 반영한다. `.local/`, Vivado `.str`·로그·캐시·생성 bitstream은 업로드에서 제외한다. 원격의 기존 핀 배정과 개발 기록을 보존해 통합한다. 커밋 제목은 짧은 한국어로 작성한다.
+- **다음 검증 요청** — Verification Engineer는 STM32 실제 GPIO·공통 GND와 TEST 지그 연결을 확인하고 NORMAL → NO_EDGE → GAP_500의 READY 재상승·DIAG 지연 및 UART 이벤트를 검증한다. 이번 사용자 보고는 해당 연동 검증의 PASS를 뜻하지 않는다.
+
+## 2026-12-02 · Vivado 누락 소스 등록 재정리
+
+- **담당·근거** — 사용자가 Vivado의 `basys3_output_path.v`와 `timebases.v` 누락 오류를 보고했다. 디스크 XPR을 재확인하니 해당 등록이 남아 있고 `board_controls.v` 등록 및 새 simulation top 설정도 빠져 있었다. 이전 Vivado 세션 저장에 의한 복원 가능성은 있지만 저장 주체는 확인하지 않았다.
+- **판단과 변경** — 미사용 basys3_output_path 등록을 제거하고 timebases를 실제 timebase로 교체했다. board_controls 및 새 벤치 3개 등록과 `tb_top_integrated` 기본 simulation top을 복구했다. RTL은 변경하지 않았다.
+- **검증** — XPR XML 파싱, 등록된 모든 설계 소스의 실제 파일 존재, 해당 소스 목록을 사용한 Icarus 통합 시뮬레이션과 git diff --check를 PASS했다. 열려 있는 Vivado 세션의 프로젝트 재로드와 새 bitstream 생성은 사용자 환경에서 후속 확인한다.
+
+## 2026-12-02 · 기존 시험 모듈의 보드 Top 연결
+
+- **담당·근거** — 사용자가 Ponytail 방식으로 A/B 출력·시험 제어·DIAG 계측을 Top에 연결하되 기존 코드를 최대한 보존하도록 요청했다. `FPGA_모듈구조.md`, v1.5 로컬 조작 명세, 기존 RTL·XPR·XDC를 대조했다. 한 에이전트가 구현과 검증을 수행했으며 별도 독립 검증자는 없다.
+- **판단과 변경** — `scenario_ctrl`, `encoder_ab`, `diag_capture`, `input_conditioner`, FND와 UART 파이프라인의 원본 RTL은 변경하지 않았다. Top에 기존 모듈을 연결하고 실제 `timebase.v`를 등록했다. timebase에는 기존 기본 100 MHz 동작을 유지하는 주파수 파라미터만 추가했다. 기존 FND·UART 연결을 재사용하고, 20 ms 입력 안정화와 같은 클록 이벤트 보존에 필요한 `board_controls`·`event_scheduler`만 추가했다. 이벤트 발생 시 회차·시나리오·시각을 보존하며 DIAG/END 경계에서는 DIAG가 먼저 전송된다.
+- **보드 계약** — 최신 원격 XDC의 SW12/13/14 및 BTNL/BTNR 매핑을 반영하고 JA1/J1=A, JA2/L2=B, JB1/A14=READY, JB2/A16=DIAG를 연결했다. UART 시작·중단 명령은 미확정이므로 임시 보드 조작으로 SW14 OFF에서 BTNL/BTNR이 배치 시작/중단 펄스를 공급한다. SW14 ON에서는 기존 제어기의 로컬 파형 모드와 SW13/12 선택을 사용한다. 이는 UART 명령 파서 구현이나 v1.5 UART 제어 완료를 뜻하지 않는다. 주기 STATUS 송신은 추가하지 않았다.
+- **시뮬레이션** — Icarus Verilog 12.0의 `iverilog -g2012 -Wall -s <bench>`와 `vvp`로 `tb_top_integrated`, `tb_event_scheduler`, `tb_board_controls`를 PASS했다. 통합 벤치는 정상 4상 전이, 세 시나리오 순서, READY 재상승, DIAG 유예·지연 계측, DIAG와 READY 하강의 END 동시 도착, 이전 시나리오 END 보존, 12개 UART 프레임의 순번·데이터·CRC, STOP 및 로컬 모드 진입/종료를 검사한다. 스케줄러는 동시 입력·송신 정체·포화 동시 읽기/쓰기·overflow·리셋, 입력 처리는 바운스·장시간 눌림·모드 진입 시 눌린 버튼 무시를 검사한다. XPR의 활성 소스 목록으로도 통합 시뮬레이션을 PASS했다. 기존 독립 Top 테스트는 보존하고 Vivado 기본 simulation top을 새 벤치로 변경했다.
+- **합성·타이밍** — Vivado 2021.2, `xc7a35tcpg236-1`, 저장소 XDC의 10 ns 클록으로 합성·opt/place/route를 실행했다. 첫 실행은 임시 폴더 접근 오류로 중단되어 허용된 실행 환경에서 재실행했다. 초기 이벤트 버퍼는 타이밍 여유가 부족해 수용 개수를 매번 포화 계산하던 경로를 병렬 수용 위치 계산으로 줄였고, 수정본 합성·배치·배선에서 WNS=1.065 ns, TNS=0, WHS=0.078 ns, THS=0, DRC 위반 0건을 확인했다. 내부 unconstrained endpoint는 0이며 외부 input/output delay는 지정하지 않은 상태다. 로그·체크포인트·보고서는 `.local/fpga-top-integration/`에 있다.
+- **한계·다음 검증 요청** — 기존 독립 코어 CRC와 단위 벤치 초기화/검사 시점 문제는 수정하지 않았다. 전체 기존 단위 테스트 통과를 주장하지 않는다. bitstream 생성·다운로드·실물 A/B 주기와 GAP 간격·STM32 결선·외부 GPIO 타이밍 검증은 미실행이다. 다음 담당 Verification Engineer는 새 bitstream으로 v1.5 로컬 관측 절차와 STM32 READY/DIAG 연동을 확인하고 PM에게 실측 근거를 제출한다.
+
+## 2026-12-02 · 누락 timebases 등록 제거
+
+- **담당·근거** — 사용자가 실제 `timebase.v`를 보존하고 검증 후 잘못된 `timebases.v` 등록을 제거하도록 요청했다.
+- **판단과 변경** — `timebases.v`는 XPR에 AutoDisabled로 등록되어 있으나 파일이 없고, 현재 Top에도 timebase 인스턴스가 없다. XPR의 해당 File 항목만 제거했다. 실제 `timebase.v`, 기존 Top 및 사용자 XPR 변경은 보존했다. 다른 누락 파일 등록은 이번 범위에서 변경하지 않았다.
+- **검증** — Icarus Verilog에서 `.local/fpga-review/tb_timebase_check.v`로 실제 timebase의 100클록 주기 틱, 350클록 동안의 마이크로초 카운터 및 리셋 PASS. 제거 전 Top 컴파일 PASS, 제거 후 XPR의 AutoDisabled가 아닌 실제 등록 소스로 Top 컴파일 PASS. event_uart_pipeline_tb의 FIFO·overflow·골든 프레임·CRC·UART 회귀 PASS. XPR XML 읽기, 잘못된 등록 제거, 실제 파일 보존과 git diff --check를 확인했다. Vivado 합성·구현·실물 보드 및 기존 실패 벤치 전체 정상화는 이번에 확인하지 않았다.
+
+## 2026-12-02 · 실패 원인 분리와 코어 CRC 오류 재현
+
+- **담당·근거** — 사용자가 RTL 문제 여부를 추가 확인하도록 요청했다. 원본 RTL·벤치는 보존하고 `.local/fpga-review/`의 벤치 복사본만 계측했다.
+- **검증** — Icarus에서 FND 입력을 리셋 해제 후 1→0으로 명시적으로 변화시키자 FND 벤치 전체가 PASS했다. 기존 초기 S 실패는 해당 시뮬레이터의 초기 조합 논리 평가와 관련된 현상이며 보드 결함으로 확정하지 않는다. 입력·시험제어 추적에서 200 ns START/00, 230 ns RUN/01을 확인했으나 원본은 236 ns에 00을 요구한다. 이 검사만 실제 시점의 01로 바꾼 복사본에서는 다음 END 검사에서 phase=3, end_count=0, elapsed=91로 실패했다. END 펄스를 다음 클록에 집계하기 전 검사하는 시점도 확인했다. 전체 입력·시험제어 PASS는 확인하지 않았다.
+- **원인 분리** — 기존 코어 벤치의 DIAG는 동기화 후 74 us에 도착하는데 그때 코어는 이미 WAIT_READY였다. 복사본에서 DIAG 입력을 3 us 앞당기면 NORMAL·NO_EDGE·GAP_500 및 DIAG 검사 전체가 PASS했다.
+- **RTL 결함** — 같은 코어 실행에서 첫 프레임의 실제 데이터 바이트로 CRC를 재계산하면 `93f3`, 코어가 생성한 CRC는 `63c2`였다. `fpga_test_core.v`의 CRC 루프는 k=2에서 버전 바이트 1 대신 기본값 0을 사용한다. 이 코어는 현재 보드 Top에는 연결되지 않는다. 보드 Top이 사용하는 별도 event_uart_pipeline의 기존 CRC 골든 벡터 검증은 PASS한 상태다. 원본 코드는 수정하지 않았으며 Vivado·실물 검증은 미실행이다.
+
+## 2026-12-02 · FPGA 통합 상태 읽기 전용 검증
+
+- **담당·근거** — 사용자 요청으로 코드 수정 없이 HEAD `74466dd`와 작업 트리의 `top.v` 인스턴스 이름 변경을 검토했다. RTL과 테스트벤치는 변경하지 않았다.
+- **판단과 변경** — 현재 `top`은 FND·이벤트 UART 독립 시험용이며 `scenario_ctrl`, `encoder_ab`, `diag_capture`, `fpga_test_core`를 연결하지 않는다. 검증 산출물은 `.local/fpga-review/`에 생성했다.
+- **검증** — Icarus Verilog 12.0에서 전체 RTL을 입력으로 `iverilog -g2012 -Wall -s <벤치명> -o .local/fpga-review/<벤치명>.vvp`로 컴파일하고 `vvp`로 실행했다. `event_uart_pipeline_tb`는 FIFO·overflow·22바이트 골든 프레임·CRC·UART 8N1 PASS. `top_tb`는 기존 `dut.board_display` 계층 참조를 찾지 못해 elaboration 실패. `tb_fnd_controller`는 26 ns에 STOP/S 기대 `92`, 실제 `ff`로 실패. `tb_input_test_control`은 236 ns에 `encoder did not start at 00`로 실패. `tb_fpga_test_core`는 76.5 us에 `DIAG edge was not captured`로 실패했다. 후자의 세 실패는 RTL과 테스트벤치 중 원인 분리가 추가로 필요하다. Vivado 합성·타이밍·실물 보드 검증은 미실행이다.
+
 ## 2026-12-02 · 입력·시험제어 및 테스트벤치 검토용 푸시
 
 - **판단과 변경** — 사용자는 작성된 FPGA 기능과 테스트벤치를 두 사람이 검토할 수 있도록 Git에 올리고, 사용 명령도 기록해 달라고 요청했다. Vivado 임시 시뮬레이션 파일은 검토 대상에서 제외한다.

@@ -36,6 +36,29 @@ $tests = @(
             (Join-Path $rtl 'fnd_controller.v'),
             (Join-Path $sim 'new\tb_fnd_controller.v')
         )
+    },
+    @{
+        Name = 'tb_top_integrated'
+        Sources = @(
+            Get-ChildItem -LiteralPath $rtl -Filter '*.v' | ForEach-Object FullName
+        ) + @(
+            (Join-Path $PSScriptRoot 'can_do_encoder_test.srcs\sources_1\imports\rtl\event_uart_pipeline.sv'),
+            (Join-Path $sim 'new\tb_top_integrated.sv')
+        )
+    },
+    @{
+        Name = 'tb_event_scheduler'
+        Sources = @(
+            (Join-Path $rtl 'event_scheduler.v'),
+            (Join-Path $sim 'new\tb_event_scheduler.sv')
+        )
+    },
+    @{
+        Name = 'tb_board_controls'
+        Sources = @(
+            (Join-Path $rtl 'board_controls.v'),
+            (Join-Path $sim 'new\tb_board_controls.sv')
+        )
     }
 )
 
@@ -46,7 +69,7 @@ foreach ($test in $tests) {
     Push-Location $runDir
     try {
         Write-Host "=== $($test.Name): xvlog ==="
-        & (Join-Path $VivadoBin 'xvlog.bat') @($test.Sources)
+        & (Join-Path $VivadoBin 'xvlog.bat') -sv @($test.Sources)
         if ($LASTEXITCODE -ne 0) { throw "xvlog failed for $($test.Name) ($LASTEXITCODE)" }
 
         Write-Host "=== $($test.Name): xelab ==="
@@ -70,4 +93,4 @@ if ($failedTests.Count -gt 0) {
     throw "Failed test areas: $($failedTests -join ', ')"
 }
 
-Write-Host 'PASS: all three FPGA test areas completed.'
+Write-Host 'PASS: all FPGA test areas completed.'

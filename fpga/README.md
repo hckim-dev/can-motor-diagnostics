@@ -6,7 +6,7 @@ Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤�
 
 축소 시간 시뮬레이션은 `can_do_encoder_test.srcs/sim_1/new/tb_fpga_test_core.v`에서 수행하도록 추가했습니다. Vivado 2020.2의 `xvlog`/`xelab` 정적 컴파일은 확인했으며, 현재 실행 환경에서 XSim 실행 파일 생성이 실패해 파형 동작 결과는 미확인입니다.
 
-첫 작업은 RTL 테스트벤치에서 NORMAL, NO_EDGE, GAP_500의 파형, 이벤트 순서, 시간값과 CRC를 확인하는 것입니다. [FPGA 통신 규격](../docs/protocol.md)과 [UART 예제](../tests/fixtures/fpga-uart-1.0.hex)를 참조합니다.
+현재 보드 Top은 위 별도 코어 대신 기존 `scenario_ctrl`, `encoder_ab`, `diag_capture`와 검증된 이벤트 UART 파이프라인을 연결합니다. [FPGA 통신 규격](../docs/protocol.md)과 [UART 예제](../tests/fixtures/fpga-uart-1.0.hex)를 참조합니다.
 
 
 ## 설계 문서
@@ -21,7 +21,7 @@ Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤�
 ## 인수인계
 
 - 자동 시험은 Jetson의 UART 명령으로 시작하며 NORMAL → NO_EDGE → GAP_500 순서다. 시나리오 사이에는 이전 회차 마감 확인, STM32 STOP, 필요 시 RESET, 새 ARM_TEST와 TEST_READY 상승이 필요하다. UART 명령 프레임과 중단·재시작·중복 처리 규격은 미확정이다. 구현 스펙 v1.4의 수동 시작·선택 부분은 변경 전 설계다. 최신 포트·흐름은 모듈 구조와 연결도를 따른다.
-- [Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)는 작업 초안이다. 현재 설정은 Versal 부품과 작업 PC의 외부 XDC를 참조한다. Basys3 목표 부품은 `xc7a35tcpg236-1`이다. 현재 Top의 신호 방향과 하위 모듈 포트를 설계에 맞춰야 하며, 하위 RTL 파일 9개는 빈 자리표시자다. 합성과 보드 시험은 미실행이다.
+- [Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)는 Basys3 `xc7a35tcpg236-1`과 저장소 XDC를 사용한다. 보드 Top의 입력·시험 제어·A/B·DIAG·이벤트 UART·FND가 연결되어 있다. UART 명령 파서는 미구현이며 아래 버튼 배치 시험으로 대체한다. 실물 보드 검증은 미실행이다.
 - 지그 구매처는 디바이스마트와 쿠팡으로 제한한다. 지그 이미지 기준 배송비 포함 기본 예산은 44,980원이며, 멀티미터를 추가하면 49,380원이다. 실제 조립과 출고 일정은 확인 전이다.
 
 ## FND와 이벤트 USB-UART 통합
@@ -30,38 +30,56 @@ Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤�
 
 ```text
 top
-  ├─ event_uart_pipeline → event_fifo → frame_encoder → uart_tx
+  ├─ board_controls → scenario_ctrl → encoder_ab → enc_a / enc_b
+  ├─ timebase → scenario_ctrl / encoder_ab / diag_capture
+  ├─ input_conditioner → scenario_ctrl / diag_capture
+  ├─ scenario_ctrl / diag_capture → event_scheduler
+  │                                └─ event_uart_pipeline → event_fifo → frame_encoder → uart_tx
   └─ fnd_controller
 ```
 
-이벤트는 `event_valid && event_ready`인 클록에 저장됩니다. 현재 독립 시험 Top은 BTNU 상승 에지에서 고정 시험 이벤트를 생성합니다.
+이벤트는 `event_valid && event_ready`인 클록에 저장됩니다. BASELINE_START / INJECT / DIAG_EDGE / END / ABORT를 실제 시험 상태와 계측값으로 송신합니다. 작은 선행 큐가 같은 클록의 이벤트를 보존하며 INJECT → DIAG → END 순서를 유지합니다. END의 시나리오는 다음 회차로 전환되어도 이전 회차 값으로 보존합니다. 주기 STATUS 송신은 이번 연결 범위에 포함하지 않았습니다.
 
 FND 상태는 `0=S`, `1=P`, `2=r`, `3=d`입니다. FIFO overflow는 `E001`, 상위 시험 제어기의 `invalid`는 `E002`로 표시합니다. 두 오류가 동시에 있으면 `E001`이 우선이며, 이후 수락되는 UART 이벤트의 `flags[3]`에도 오류 상태를 반영합니다.
 
-현재 `scenario_ctrl`, `event_scheduler` 등 자리표시자 모듈에는 동작 RTL이 없습니다. 완성 후 `top`의 고정 이벤트 필드를 해당 출력으로 교체해야 합니다.
+### 보드 조작과 연결
 
-### 담당 기능 독립 시험 Top
-
-현재 [top.v](can_do_encoder_test/can_do_encoder_test.srcs/sources_1/new/top.v)는 다른 담당자의 A/B 생성·시험 제어·응답 계측 없이 FND와 이벤트 UART 경로만 확인하는 보드용 Top입니다.
+현재 [top.v](can_do_encoder_test/can_do_encoder_test.srcs/sources_1/new/top.v)는 기존 포트 이름을 유지하고 READY·DIAG 입력과 A/B 출력을 추가했습니다. UART 명령 규격 확정 전까지 SW14 OFF에서 버튼이 배치 시작·중단 펄스를 대신 공급합니다. 이는 v1.5의 UART 시작을 구현한 것이 아니라 보드 연결 검증용 임시 조작입니다.
 
 | 보드 입력 | 동작 |
 | --- | --- |
-| SW0~SW2 | `0=S`, `1=P`, `2=r`, `3=d`, `4=E001`, `5=E002` 표시 선택 |
-| BTNU | 첫 누름에서 공통 INJECT 골든 벡터와 같은 이벤트를 FIFO에 저장하고 UART 송신 |
-| BTND | 누르는 동안 invalid를 활성화해 `E002`와 UART `flags[3]` 확인 |
+| SW14 (`sw[2]`, T1) | OFF: 버튼 배치 시험, ON: 유휴 상태에서 로컬 파형 모드 |
+| SW13·SW12 (`sw[1:0]`, U1·W2) | 로컬 선택: 00 대기, 01 NORMAL, 10 NO_EDGE, 11 GAP_500 |
+| BTNL (`btnU`, W19) | 배치 시작 요청 또는 선택한 로컬 파형 실행 |
+| BTNR (`btnD`, T17) | 배치·로컬 실행 중단 |
 | SW15 | active-high 로컬 reset |
+| JB1·JB2 (A14·A16) | `test_ready`·`diag_fault` 입력 |
+| JA1·JA2 (J1·L2) | `enc_a`·`enc_b` 출력 |
 
-LED0은 FIFO가 새 이벤트를 받을 수 있는 상태, LED1은 래치된 overflow, LED2는 동기화된 invalid 상태입니다. BTNU에는 동기화와 상승 에지 검출만 적용했으므로 실제 버튼 바운스로 프레임이 여러 건 들어올 수 있습니다.
+스위치·버튼은 2단 동기화 및 20 ms 안정 확인을 거칩니다. 모드 진입 시 이미 눌린 버튼은 해제 후 다시 눌러야 합니다. 배치 시작 요청 후 새 READY 상승이 있어야 첫 회차가 시작됩니다. 이미 READY가 HIGH라면 재준비를 통해 LOW→HIGH를 만들어야 합니다. 각 회차 사이에도 STM32 STOP·필요 시 RESET·새 ARM_TEST가 필요합니다.
 
-다른 담당 모듈이 완성되면 `top.v`의 고정 이벤트 필드를 `event_scheduler` 출력으로 교체합니다. FIFO·프레임·UART·FND 인스턴스는 그대로 사용합니다.
+LED0=이벤트 FIFO 수락 가능, LED1=overflow, LED2=invalid, LED3=READY, LED4=DIAG, LED5=배치 활성, LED6=로컬 활성입니다. FND는 유휴 S, 대기 P, 파형 실행 r, 종료 d와 기존 E001/E002를 사용합니다. 로컬 모드는 회차 번호와 UART 시험 이벤트를 만들지 않습니다.
+
+로컬 파형 확인은 [v1.5 관측 절차](../docs/FPGA_구현_스펙_v1.5.md)에 따라 모터 전원 차단·A/B 하네스 분리 후 수행합니다. READY·DIAG는 공통 GND의 3.3 V 로직 입력입니다.
 
 ### 통합 시뮬레이션
 
-Vivado에서 프로젝트를 연 뒤 **Run Simulation → Run Behavioral Simulation**을 실행하면 기본 simulation top인 `top_tb`가 다음 항목을 자동 판정합니다.
+Vivado에서 프로젝트를 다시 연 뒤 **Run Simulation → Run Behavioral Simulation**을 실행하면 기본 simulation top인 `tb_top_integrated`가 다음 항목을 자동 판정합니다. 기존 독립 출력 시험용 `top_tb`는 원본 보존용이며 새 Top의 검증 대상으로 사용하지 않습니다.
 
-- SW 상태별 `S / P / r / d` 표시
-- BTND 입력의 `E002` 표시
-- BTNU 한 번에 대한 22바이트 UART 골든 프레임
-- 빠른 연속 입력의 FIFO overflow 래치와 `E001` 우선 표시
+- NORMAL → NO_EDGE → GAP_500, READY 재상승 게이트와 A/B 전이
+- DIAG 지연과 이벤트별 회차·시나리오 스냅샷
+- 12개 실제 UART 프레임의 데이터 보존·순번·CRC
+- 버튼 중단, 로컬 모드 진입·실행·종료 및 모드 진입 시 눌린 버튼 무시
 
-성공하면 Tcl Console에 `PASS: top FND states, E002, 22-byte UART frame, FIFO overflow/E001`가 출력됩니다.
+`tb_event_scheduler`는 동시 이벤트 순서·송신 정체·포화 상태 동시 읽기/쓰기·overflow·리셋을 별도로 검사합니다. 축소 시간 시뮬레이션은 실물 시간 교정과 보드 실측을 대신하지 않습니다.
+
+Icarus Verilog에서는 저장소 루트에서 다음과 같이 새 통합 검사를 재현할 수 있습니다.
+
+```powershell
+New-Item -ItemType Directory -Force .local/fpga-top-integration | Out-Null
+$sources = Get-ChildItem fpga/can_do_encoder_test/can_do_encoder_test.srcs/sources_1 -Recurse -File | Where-Object Extension -in '.v','.sv' | ForEach-Object FullName
+iverilog -g2012 -s tb_top_integrated -o .local/fpga-top-integration/top.vvp $sources fpga/can_do_encoder_test/can_do_encoder_test.srcs/sim_1/new/tb_top_integrated.sv
+vvp .local/fpga-top-integration/top.vvp
+```
+
+Vivado 2021.2에서 Basys3 합성·배치·배선과 내부 100 MHz 타이밍을 확인했습니다(WNS 1.065 ns, WHS 0.078 ns, DRC 0건). 외부 입출력 지연 제약과 실물 파형은 별도 확인 대상입니다. 이전 독립 코어의 CRC 오류와 기존 단위 벤치의 초기화·검사 시점 문제는 그대로 보존했으므로 전체 `run_unit_tests.ps1` 통과를 뜻하지 않습니다. 새 통합 경로는 해당 코어를 사용하지 않습니다.
