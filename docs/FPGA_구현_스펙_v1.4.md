@@ -107,7 +107,7 @@ RPM 표시는 출력축 1회전당 x4 유효 카운트 C를 실측한 뒤 환산
 
 ### 4.1 NORMAL 정상 파형 유지
 
-![그림 4-1 NORMAL의 관측 시작 전후 A/B 파형](assets/fpga_spec_v1.1/normal.png)
+![그림 4-1 NORMAL의 관측 시작 전후 A/B 파형](assets/fpga-test/normal.png)
 
 FPGA는 A/B를 00에서 시작해 12.5 ms마다 한 비트씩 바꾼다. 그림에서 987.5 ms에는 B가 내려가며 11에서 10으로 바뀌고, 1,000 ms에는 A가 내려가며 10에서 00으로 바뀐다. NORMAL의 INJECT는 이 시점부터 관측을 시작했다는 표시다. 파형은 같은 간격으로 계속 진행한다.
 
@@ -119,7 +119,7 @@ FPGA는 A/B를 00에서 시작해 12.5 ms마다 한 비트씩 바꾼다. 그림�
 
 1,000 ms에 파형 진행을 멈추고 A/B의 현재 값을 유지한다. MCU에는 마지막 정상 전이 이후 새 에지가 들어오지 않는다. 그림은 주입 경계를 확대해 보여준다. 고정 상태는 관측 마감인 2,000 ms까지 이어진다.
 
-![그림 4-2 NO_EDGE의 주입 경계와 A/B 고정](assets/fpga_spec_v1.1/no_edge.png)
+![그림 4-2 NO_EDGE의 주입 경계와 A/B 고정](assets/fpga-test/no_edge.png)
 
 | FPGA 경과 시간 | A/B | 처리 |
 |---|---|---|
@@ -138,7 +138,7 @@ FPGA는 A/B를 00에서 시작해 12.5 ms마다 한 비트씩 바꾼다. 그림�
 
 NO_EDGE와 같은 방식으로 A/B를 고정하고, 500 ms 뒤에 멈췄던 상태의 다음 상태로 진행한다. 그림은 주입과 복귀 경계만 확대했다. 가운데 생략 구간에서도 A는 HIGH, B는 LOW를 유지한다.
 
-![그림 4-3 GAP_500의 주입 및 복귀 경계](assets/fpga_spec_v1.1/gap_500.png)
+![그림 4-3 GAP_500의 주입 및 복귀 경계](assets/fpga-test/gap_500.png)
 
 | FPGA 경과 시간 | A/B | 처리 |
 |---|---|---|
@@ -439,9 +439,9 @@ V17은 FPGA 출력 핀뿐 아니라 MUX를 지난 MCU 입력에서도 확인한�
 
 ### 참고 자료 경로
 
-- S1 시스템 설계서 v1.5 (CAN_DO_System_Design_v1.5.docx)
+- S1 [시스템 설계서 v1.5](CAN_DO_System_Design_v1.5.docx)
 
-- S2 프로젝트 및 시험계획 요약 (CAN_DO_프로젝트_및_시험계획_요약_v1.3.pdf)
+- S2 [당시 프로젝트 및 시험계획 요약 v1.3](https://github.com/hckim-dev/can-motor-diagnostics/blob/39debba16dbf5dd8e5482f83874081cbc61afe3b/docs/CAN_DO_%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8_%EB%B0%8F_%EC%8B%9C%ED%97%98%EA%B3%84%ED%9A%8D_%EC%9A%94%EC%95%BD_v1.3.pdf)
 
 - [S4 Digilent Basys3 Master XDC](https://raw.githubusercontent.com/Digilent/digilent-xdc/master/Basys-3-Master.xdc)
 
@@ -544,7 +544,7 @@ VIH(min)과 VIL(max)는 데이터시트의 논리 보장 한계다. 그 사이 �
 
 기존 A 채널의 1 kΩ 저항 앞에서 소스를 선택한다. **S1은 FPGA 쪽과 외부 발생기 쪽 중 한 곳을 연결하는 SPDT 스위치 또는 3핀 점퍼**다. 74HC157의 REAL/TEST 셀렉터와 별도이며, 배선을 바꾸거나 S1을 전환할 때는 두 출력을 비활성화한다.
 
-![그림 14-1 A 채널 이상 주입기와 오실로스코프 연결](assets/fpga_spec_v1.2/injection_wiring.png)
+![그림 14-1 A 채널 이상 주입기와 오실로스코프 연결](assets/fpga-test/injection_wiring.png)
 
 | 연결점 | 배선 |
 |---|---|
@@ -562,7 +562,7 @@ VIH(min)과 VIL(max)는 데이터시트의 논리 보장 한계다. 그 사이 �
 
 ### 14.5 에지 지연과 아날로그 전압 이상에서 나오는 파형
 
-![그림 14-2 정상 대비 에지 지연·느린 전이·전압 미달 예상 파형](assets/fpga_spec_v1.2/edge_and_level.png)
+![그림 14-2 정상 대비 에지 지연·느린 전이·전압 미달 예상 파형](assets/fpga-test/edge_and_level.png)
 
 | 조건 | 그림에서 볼 점 | MCU에서 확인할 점 |
 |---|---|---|
@@ -578,7 +578,7 @@ VIH(min)과 VIL(max)는 데이터시트의 논리 보장 한계다. 그 사이 �
 
 ### 14.6 Hi-Z 단선과 약한 바이어스에서 나오는 파형
 
-![그림 14-3 Hi-Z로 전환했을 때 풀다운과 약한 바이어스의 예상 파형](assets/fpga_spec_v1.2/high_impedance.png)
+![그림 14-3 Hi-Z로 전환했을 때 풀다운과 약한 바이어스의 예상 파형](assets/fpga-test/high_impedance.png)
 
 **기존 10 kΩ 풀다운으로 단선 모사.** S1을 FPGA 쪽에 두고 A가 HIGH인 시점에 JA1의 OBUFT T를 1로 올린다. JA2의 B 출력은 정상 출력을 유지한다. TP_A_IN은 선과 프로브의 정전용량 때문에 방전 곡선을 따라 LOW 쪽으로 내려간다. MUX가 LOW로 인식하면 PB6에 하강 에지가 한 번 나타날 수 있다. 주입 끝에 정상 구동을 재개할 때 생긴 전이는 복귀 에지로 기록한다.
 
@@ -722,11 +722,11 @@ FIT0482, MDD3A, U200, 제어보드, 전원, CAN, 비상정지와 릴레이는 �
 
 **시험 1 정상 기동.** MDD3A의 두 논리 PWM 입력과 MUX를 지난 엔코더 A/B를 같은 시간축에 캡처한다. 첫 구동 PWM 시각부터 MCU에 들어온 첫 유효 A/B 전이까지 시간을 기록한다. 휠의 움직임은 영상으로 대조한다. 가속할 때 A/B 전이 간격이 줄어드는 예시이며, 실제 간격은 6V REAL에서 확인한다.
 
-![그림 15-1 실물 모터의 PWM과 엔코더 A/B 기동 예시](assets/fpga_spec_v1.3/real_start.png)
+![그림 15-1 실물 모터의 PWM과 엔코더 A/B 기동 예시](assets/fpga-test/real_start.png)
 
 **시험 2 단절과 재접속.** 모터 공급 OFF에서 Qt TCP와 CAN을 각각 끊는다. Qt 단절 때는 Jetson의 허가 철회를, CAN 단절 때는 STM32의 유효 허가 만료를 기록한다. 연결이 돌아온 뒤 이전 START가 다시 송신되지 않고 M1A·M1B가 LOW를 유지하는지 확인한다. 다음 ARM_TEST는 새 Qt 조작으로 요청한다.
 
-![그림 15-2 통신 단절과 복구 때 확인할 이벤트 및 PWM](assets/fpga_spec_v1.3/reconnect.png)
+![그림 15-2 통신 단절과 복구 때 확인할 이벤트 및 PWM](assets/fpga-test/reconnect.png)
 
 그림 15-2는 단절 전부터 PWM이 LOW인 조건을 보여준다. 이 경우 출력 차단 시간을 산출할 하강 에지가 없으므로, 허가·세션·START 재전송 여부와 PWM 유지 여부를 근거로 남긴다.
 
@@ -736,11 +736,11 @@ FIT0482, MDD3A, U200, 제어보드, 전원, CAN, 비상정지와 릴레이는 �
 
 **시험 3 기동 준비 지연.** ARM 수락과 READY HIGH 확인 후 FPGA를 로컬 시작한다. A/B를 00에 1,000 ms 유지하고 01부터 정상 순서로 전이한다. STM32가 정상 전이를 500 ms 연속 확인하여 ARM 수락 후 5초 안에 TEST_ACTIVE에 진입하는지 CAN으로 본다.
 
-![그림 15-3 FPGA 시작 뒤 1초 정지 레벨과 정상 A/B 재개](assets/fpga_spec_v1.3/armed_delay.png)
+![그림 15-3 FPGA 시작 뒤 1초 정지 레벨과 정상 A/B 재개](assets/fpga-test/armed_delay.png)
 
 **시험 4 기동 준비 만료.** A/B를 계속 00으로 고정하는 입력과, 20 cycle/s를 200 ms 동안 출력한 뒤 당시 레벨에 고정하는 입력을 각각 실행한다. 그림의 짧은 출력 예시는 00에서 시작하고, 200 ms에 예정된 다음 전이를 생략하여 A/B=10을 유지한다.
 
-![그림 15-4 계속 고정과 200ms 정상 출력 뒤 고정](assets/fpga_spec_v1.3/armed_timeout.png)
+![그림 15-4 계속 고정과 200ms 정상 출력 뒤 고정](assets/fpga-test/armed_timeout.png)
 
 1,000 ms와 200 ms는 FPGA 로컬 시작을 기준으로 한다. STM32의 5초 준비 마감은 ARM 수락이 기준이다. 시험 4는 TEST_ACTIVE 미진입, 만료 후 READY LOW·STOPPED·새 epoch를 확인한다. 시험 3·4는 별도 검증 설정으로 기록한다.
 
@@ -750,7 +750,7 @@ FIT0482, MDD3A, U200, 제어보드, 전원, CAN, 비상정지와 릴레이는 �
 
 아래 시간은 FPGA 로컬 시작부터의 경과 시간이다. 정상 구간은 20 cycle/s, A/B 위상차 90°, 인접 전이 간격 12.5 ms다. 네 상태를 00 → 01 → 11 → 10 → 00 순서로 진행한다. 실제 MCU 방향 부호는 통합 때 대조한다.
 
-![그림 15-5 NORMAL NO_EDGE GAP_500의 준비 주입 복귀 구간](assets/fpga_spec_v1.3/basic_cases.png)
+![그림 15-5 NORMAL NO_EDGE GAP_500의 준비 주입 복귀 구간](assets/fpga-test/basic_cases.png)
 
 | 시험 | FPGA 구현 경계와 관측 |
 |---|---|
@@ -766,7 +766,7 @@ FIT0482, MDD3A, U200, 제어보드, 전원, CAN, 비상정지와 릴레이는 �
 
 **시험 8 정지·전원 차단.** M1A와 M1B, PB6과 PB7을 잡아 두 논리 PWM 입력이 모두 LOW가 되는 시점과 마지막 유효 A/B 전이를 기록한다. 영상에서 휠 정지를 확인한다. 실물 축 정지 시간을 계산하려면 캡처와 영상의 시각을 맞춘다.
 
-![그림 15-6 일반 STOP과 비상정지 때 관측할 PWM A B VB+](assets/fpga_spec_v1.3/real_stop.png)
+![그림 15-6 일반 STOP과 비상정지 때 관측할 PWM A B VB+](assets/fpga-test/real_stop.png)
 
 | 관측 | 기록 기준 |
 |---|---|

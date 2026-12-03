@@ -175,7 +175,7 @@ git push origin FPGA
 
 ## 2026-11-19 · FPGA 모듈 구조와 배선 문서 정리
 
-- **담당·근거** — FPGA 설계 항목. [구현 스펙 v1.3](../docs/FPGA_구현_스펙_v1.3.md), [모듈 구조](FPGA_모듈구조.md), [연결도](FPGA_모듈_연결도.svg).
+- **담당·근거** — FPGA 설계 항목. [구현 스펙 v1.3](https://github.com/hckim-dev/can-motor-diagnostics/blob/39debba16dbf5dd8e5482f83874081cbc61afe3b/docs/FPGA_%EA%B5%AC%ED%98%84_%EC%8A%A4%ED%8E%99_v1.3.md), [모듈 구조](FPGA_모듈구조.md), [연결도](FPGA_모듈_연결도.svg).
 - **문제** — 전체 처리 흐름과 개별 모듈 도식만으로는 신호의 출발점과 연결 대상을 한눈에 확인하기 어려웠다.
 - **판단과 변경** — 기능별 9개 모듈의 입출력과 동작을 기술하고, 공통 신호와 UART 경로의 수락 신호 방향을 연결도에 표시했다.
 - **검증** — 문서와 도면의 모듈명, 대기열과 UART 수락 신호의 방향, 스펙의 UART 골든 벡터 CRC 및 GAP_500의 512.5 ms 에지 간격을 대조했다. RTL 시뮬레이션과 실물 계측은 미실행이다.

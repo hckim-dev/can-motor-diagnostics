@@ -11,11 +11,11 @@ Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤�
 
 ## 설계 문서
 
-- [FPGA 구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md) · [PDF](../docs/FPGA_구현_스펙_v1.4.pdf)
-- [FPGA 구현 스펙 v1.3](../docs/FPGA_구현_스펙_v1.3.md)
+- [FPGA 파형·UART·FND 기본 규격 v1.4](../docs/FPGA_구현_스펙_v1.4.md)
+- [FPGA 보드 조작·로컬 관측 절차 v1.5](../docs/FPGA_구현_스펙_v1.5.md)
 - [FPGA 모듈 구조 및 포트](FPGA_모듈구조.md)
 - [FPGA 모듈 연결도](FPGA_모듈_연결도.svg)
-- [시스템 설계 v1.5](../CAN_DO_System_Design_v1.5.docx)
+- [시스템 설계 v1.5](../docs/CAN_DO_System_Design_v1.5.docx)
 - [시험 지그 완성 예상도와 구매 목록](../docs/assets/motor-test-jig-overview-v2.png)
 
 ## 인수인계
