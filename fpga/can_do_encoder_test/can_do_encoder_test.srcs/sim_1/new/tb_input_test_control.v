@@ -20,6 +20,7 @@ module tb_input_test_control;
     wire start_evt, inject_evt, end_evt, abort_evt;
     wire aborted_hold, invalid, local_active, batch_active;
     wire enc_a, enc_b;
+    wire active_batch_run, hold_at_boundary;
     wire diag_evt, timing_valid, diag_seen;
     wire [31:0] t0_us, t1_us, latency_us;
     wire [3:0] ignored_an;
@@ -108,17 +109,18 @@ module tb_input_test_control;
         .run_seq(run_seq), .wave_cmd(wave_cmd), .start_evt(start_evt),
         .inject_evt(inject_evt), .end_evt(end_evt), .abort_evt(abort_evt),
         .aborted_hold(aborted_hold), .invalid(invalid), .local_active(local_active),
-        .batch_active(batch_active)
+        .batch_active(batch_active), .active_batch_run(active_batch_run),
+        .hold_at_boundary(hold_at_boundary)
     );
 
     encoder_ab #(.QUAD_STEP_US(2)) u_encoder_ab(
-        .clk(clk), .reset(reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
+        .clk(clk), .reset(reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd), .hold_at_boundary(hold_at_boundary),
         .enc_a(enc_a), .enc_b(enc_b)
     );
 
     diag_capture u_diag_capture(
         .clk(clk), .reset(reset), .start_evt(start_evt), .inject_evt(inject_evt),
-        .diag_rise(diag_rise), .scenario(scenario), .tick_us(tick_us),
+        .diag_rise(diag_rise && active_batch_run), .scenario(scenario), .tick_us(tick_us),
         .diag_evt(diag_evt), .t0_us(t0_us), .t1_us(t1_us),
         .latency_us(latency_us), .timing_valid(timing_valid), .diag_seen(diag_seen)
     );

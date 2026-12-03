@@ -36,7 +36,8 @@ module scenario_ctrl #(
     output reg         invalid,
     output reg         local_active,
     output reg         batch_active,
-    output wire        active_batch_run
+    output wire        active_batch_run,
+    output wire        hold_at_boundary
 );
     localparam [7:0] SC_IDLE=0, SC_NORMAL=1, SC_NO_EDGE=2, SC_GAP_500=3;
     localparam [2:0] W_IDLE=0, W_START=1, W_RUN=2, W_HOLD=3, W_RESUME=4;
@@ -57,6 +58,13 @@ module scenario_ctrl #(
     wire grace_expired = ready_drop_pending && !diag_seen && !diag_rise &&
                          (ready_drop_elapsed >= READY_GRACE_US);
 
+    // END와 겹친 READY 하강도 DIAG 유예를 마친 뒤 분류한다.
+    wire awaiting_diag = active_batch_run && (ready_drop_pending || ready_fall) &&
+                         !diag_seen && !diag_rise;
+
+    // 관측 시작과 같은 틱의 A/B 전이를 막도록 마지막 기준 구간에서 HOLD를 예고한다.
+    assign hold_at_boundary = state == ST_BASELINE && scenario != SC_NORMAL &&
+                              run_elapsed >= BASELINE_US - 1;
     assign aborted_hold = (state == ST_ABORTED);
 
     task launch_run;
@@ -246,7 +254,8 @@ module scenario_ctrl #(
                                 gap_resumed <= 1'b1;
                             end
 
-                            if (run_elapsed >= ((scenario == SC_NORMAL) ? NORMAL_END_US : FAULT_END_US)) begin
+                            if (!awaiting_diag &&
+                                run_elapsed >= ((scenario == SC_NORMAL) ? NORMAL_END_US : FAULT_END_US)) begin
                                 phase <= 8'd3;
                                 if (local_mode) begin
                                     wave_cmd <= W_IDLE;

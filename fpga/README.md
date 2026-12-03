@@ -68,8 +68,8 @@ LED0=이벤트 FIFO 수락 가능, LED1=overflow, LED2=invalid, LED3=READY, LED4
 
 Vivado에서 프로젝트를 다시 연 뒤 **Run Simulation → Run Behavioral Simulation**을 실행하면 기본 simulation top인 `tb_top_integrated`가 다음 항목을 자동 판정합니다. 기존 독립 출력 시험용 `top_tb`는 원본 보존용이며 새 Top의 검증 대상으로 사용하지 않습니다.
 
-- NORMAL → NO_EDGE → GAP_500, READY 재상승 게이트와 A/B 전이
-- DIAG 지연과 이벤트별 회차·시나리오 스냅샷
+- NORMAL → NO_EDGE → GAP_500, READY 재상승과 HOLD·복귀 경계의 A/B 전이
+- DIAG 지연과 짧은 비계측 DIAG 상승, END 경계의 READY 하강 유예
 - STATUS 주기·시험 이벤트 우선 송신, UART 프레임의 데이터·순번·CRC
 - 첫 READY 전·회차 진행 중·END 직후·회차 사이 버튼 중단, 로컬 모드 진입·실행·종료
 

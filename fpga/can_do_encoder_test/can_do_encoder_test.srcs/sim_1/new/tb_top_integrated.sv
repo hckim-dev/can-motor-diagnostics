@@ -1,9 +1,12 @@
 `timescale 1ns/1ps
 module tb_top_integrated;
     localparam integer CLOCKS_PER_BIT = 4;
+    localparam integer CLOCKS_PER_US = 10;
     localparam integer STATUS_PERIOD_MS = 1;
+    localparam integer NORMAL_END_US = 4800;
     localparam integer FAULT_END_US = 2700;
-    localparam integer RUN_EVENT_COUNT = 19;
+    localparam integer READY_GRACE_US = 80;
+    localparam integer RUN_EVENT_COUNT = 24;
     reg clk=0, reset=1, btnU=0, btnD=0, test_ready=0, diag_fault=0;
     reg [2:0] sw=0;
     wire uart_tx, enc_a, enc_b;
@@ -11,15 +14,15 @@ module tb_top_integrated;
     wire [7:0] seg;
     wire [15:0] led;
     top #(
-        .CLOCK_HZ(1_000_000), .CLOCKS_PER_BIT(CLOCKS_PER_BIT), .INITIAL_TX_SEQ(0),
+        .CLOCK_HZ(1_000_000 * CLOCKS_PER_US), .CLOCKS_PER_BIT(CLOCKS_PER_BIT), .INITIAL_TX_SEQ(0),
         .STATUS_PERIOD_MS(STATUS_PERIOD_MS)
     ) dut(.*);
     defparam dut.controls.STABLE_CYCLES=3;
     defparam dut.controller.BASELINE_US=2200;
-    defparam dut.controller.NORMAL_END_US=4800;
+    defparam dut.controller.NORMAL_END_US=NORMAL_END_US;
     defparam dut.controller.FAULT_END_US=FAULT_END_US;
     defparam dut.controller.GAP_US=10;
-    defparam dut.controller.READY_GRACE_US=5;
+    defparam dut.controller.READY_GRACE_US=READY_GRACE_US;
     defparam dut.encoder.QUAD_STEP_US=5;
     always #5 clk=~clk;
     reg [119:0] expected_records [0:127];
@@ -78,11 +81,16 @@ module tb_top_integrated;
                 if (run_events >= RUN_EVENT_COUNT ||
                     dut.event_data[119:88] !== expected_events[run_events])
                     $fatal(1,"kind/run/scenario at %0d: %h",run_events,dut.event_data[119:88]);
-                if (dut.event_data[119:112] == 4 &&
-                    (dut.event_data[47:16] == 0 || !dut.event_data[2] ||
-                     dut.event_data[47:16] !== dut.t1_us-dut.t0_us ||
-                     dut.event_data[79:48] !== dut.t1_us))
-                    $fatal(1,"DIAG must carry valid measured latency and timestamp");
+                if (dut.event_data[119:112] == 4) begin
+                    if (dut.event_data[95:88] == 1) begin
+                        if (dut.event_data[47:16] != 0 || dut.event_data[2] || !dut.event_data[1])
+                            $fatal(1,"unexpected NORMAL DIAG must carry only edge evidence");
+                    end else if (dut.event_data[47:16] == 0 || !dut.event_data[2] ||
+                                 dut.event_data[47:16] !== dut.t1_us-dut.t0_us ||
+                                 dut.event_data[79:48] !== dut.t1_us) begin
+                        $fatal(1,"DIAG must carry valid measured latency and timestamp");
+                    end
+                end
                 run_events=run_events+1;
             end
             expected_records[accepted]=dut.event_data;
@@ -131,6 +139,11 @@ module tb_top_integrated;
         cycles(6);
         @(negedge clk); test_ready=1;
     endtask
+    task pulse_diag;
+        // STATUS 주기보다 짧은 펄스도 DIAG_EDGE로 보존한다.
+        @(negedge clk); diag_fault=1;
+        @(negedge clk); diag_fault=0;
+    endtask
     task press_stop;
         @(negedge clk); btnD=1; cycles(8);
         if (dut.batch_active || {enc_a,enc_b} !== 0)
@@ -145,12 +158,22 @@ module tb_top_integrated;
         expected_events[7]=32'h02_0003_03; expected_events[8]=32'h03_0003_03;
         expected_events[9]=32'h04_0003_03; expected_events[10]=32'h05_0003_03;
         expected_events[11]=32'h02_0004_01; expected_events[12]=32'h06_0004_01;
-        expected_events[13]=32'h02_0005_01; expected_events[14]=32'h03_0005_01; expected_events[15]=32'h05_0005_01;
-        expected_events[16]=32'h02_0006_01; expected_events[17]=32'h03_0006_01; expected_events[18]=32'h05_0006_01;
+        expected_events[13]=32'h02_0005_01; expected_events[14]=32'h04_0005_01;
+        expected_events[15]=32'h03_0005_01; expected_events[16]=32'h05_0005_01;
+        expected_events[17]=32'h02_0006_01; expected_events[18]=32'h03_0006_01;
+        expected_events[19]=32'h04_0006_01; expected_events[20]=32'h05_0006_01;
+        expected_events[21]=32'h02_0007_01; expected_events[22]=32'h03_0007_01;
+        expected_events[23]=32'h06_0007_01;
         cycles(5); @(negedge clk); reset=0; cycles(10);
         if(an!==4'b1110 || seg!==8'h92) $fatal(1,"idle FND S");
         wait(status_count==3);
         if(idle_status_run!==0) $fatal(1,"boot STATUS run/scenario");
+        @(negedge clk); force dut.uart_queue_idle=1'b0;
+        wait(dut.status_pending); cycles(2);
+        if(status_count!=3 || !dut.status_pending)
+            $fatal(1,"busy UART must retain pending STATUS");
+        @(negedge clk); release dut.uart_queue_idle;
+        wait(status_count==4);
         press_start();
         if(!dut.batch_active || dut.run_seq!=0) $fatal(1,"must wait for READY");
         if(dut.u_fnd_controller.u_fnd_digit_display.display_data!==16'hfffb)
@@ -170,7 +193,7 @@ module tb_top_integrated;
         wait(dut.end_evt); cycles(2);
         if(dut.wave_cmd!=2) $fatal(1,"NORMAL must keep running until READY falls");
         next_ready();
-        wait(dut.scenario==2 && dut.inject_evt); cycles(3);
+        wait(dut.scenario==2 && dut.inject_evt); cycles(2 * CLOCKS_PER_US);
         if(dut.wave_cmd!=3) $fatal(1,"NO_EDGE must HOLD");
         @(negedge clk); diag_fault=1; test_ready=0;
         wait(dut.diag_seen); cycles(2);
@@ -178,12 +201,13 @@ module tb_top_integrated;
         wait(dut.end_evt); cycles(3);
         if(dut.scenario!=3) $fatal(1,"advance to GAP_500");
         next_ready();
-        wait(dut.inject_evt);
+        wait(dut.inject_evt); #1;
+        if({enc_a,enc_b}!==2'b10) $fatal(1,"GAP must suppress the scheduled edge");
         wait(dut.wave_cmd==4); cycles(1);
-        if(dut.wave_cmd!=2) $fatal(1,"GAP resume");
-        // Account for the two input synchronizer stages: DIAG and READY fall
-        // reach the controller on the END boundary, not after observation closes.
-        wait(dut.controller.run_elapsed==FAULT_END_US-2);
+        if(dut.wave_cmd!=2 || {enc_a,enc_b}!==2'b00) $fatal(1,"GAP must resume with skipped edge");
+        // 입력 동기화가 끝난 DIAG와 READY 하강을 END 예정 클록에 맞춘다.
+        wait(dut.controller.run_elapsed==FAULT_END_US-1);
+        wait(dut.clock_us.div_count==CLOCKS_PER_US-2);
         @(negedge clk); diag_fault=1; test_ready=0;
         wait(dut.end_evt); #1;
         if(!dut.diag_evt || !dut.timing_valid) $fatal(1,"DIAG/END boundary capture");
@@ -195,16 +219,28 @@ module tb_top_integrated;
         @(negedge clk); test_ready=0; cycles(10);
 
         press_start(); next_ready();
+        wait(dut.start_evt); cycles(4);
+        pulse_diag();
         wait(dut.end_evt); cycles(3);
         press_stop();
         @(negedge clk); test_ready=0; cycles(10);
 
         press_start(); next_ready();
+        wait(dut.inject_evt); cycles(4);
+        pulse_diag();
         wait(dut.end_evt); cycles(3);
         @(negedge clk); test_ready=0; cycles(10);
         if(!dut.batch_active || dut.wave_cmd!=0) $fatal(1,"must wait between runs");
         wait(idle_status_run==6);
         press_stop();
+
+        press_start(); next_ready();
+        wait(dut.controller.run_elapsed==NORMAL_END_US-1);
+        wait(dut.clock_us.div_count==CLOCKS_PER_US-2);
+        @(negedge clk); test_ready=0;
+        wait(dut.abort_evt);
+        if(dut.controller.run_elapsed < NORMAL_END_US + READY_GRACE_US)
+            $fatal(1,"missing READY grace at END boundary");
         wait(run_events==RUN_EVENT_COUNT && received==accepted);
         if(!baseline_status_seen || !observe_status_seen || !status_deferred)
             $fatal(1,"missing active or deferred STATUS coverage");
@@ -213,12 +249,12 @@ module tb_top_integrated;
         if(!dut.local_active || dut.wave_cmd!=0) $fatal(1,"held button on mode entry");
         @(negedge clk); btnU=0; cycles(8);
         press_start();
-        if(dut.run_seq!=6 || run_events!=RUN_EVENT_COUNT || dut.wave_cmd==0)
+        if(dut.run_seq!=7 || run_events!=RUN_EVENT_COUNT || dut.wave_cmd==0)
             $fatal(1,"local mode must reuse waveform without batch events");
         @(negedge clk); sw=0; cycles(10);
         if({enc_a,enc_b}!==0 || dut.local_active) $fatal(1,"local mode exit");
         $display("PASS: Top scenarios, DIAG timing, STATUS cadence/priority, UART sequence/CRC and STOP boundaries");
         $finish;
     end
-    initial begin #800_000; $fatal(1,"Top timeout"); end
+    initial begin #6_000_000; $fatal(1,"Top timeout"); end
 endmodule

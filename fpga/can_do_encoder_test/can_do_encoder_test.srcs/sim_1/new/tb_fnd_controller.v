@@ -3,7 +3,7 @@
 // Test area 3/3: active-low Basys3 four-digit status display.
 module tb_fnd_controller;
     reg clk=1'b0, reset=1'b1, tick=1'b0, dp_enable=1'b0;
-    reg [13:0] in_data=14'd0;
+    reg [13:0] in_data=14'd1;
     wire [3:0] an;
     wire [7:0] seg;
 
@@ -36,7 +36,8 @@ module tb_fnd_controller;
 
     initial begin
         $display("TEST 3/3: FND state and error display");
-        repeat (3) @(posedge clk);
+        repeat (3) @(negedge clk);
+        in_data=14'd0;
         reset=1'b0;
         #1;
         // STOP renders S on the rightmost active-low digit.

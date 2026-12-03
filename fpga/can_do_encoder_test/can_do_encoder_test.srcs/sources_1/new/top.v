@@ -45,7 +45,7 @@ module top #(
     wire [2:0] wave_cmd;
     wire start_evt, inject_evt, end_evt, abort_evt, diag_evt;
     wire aborted_hold, invalid, local_active, batch_active, timing_valid, diag_seen;
-    wire active_batch_run;
+    wire active_batch_run, hold_at_boundary;
     wire scheduled_valid, uart_queue_idle;
     wire [119:0] scheduled_data;
     wire [119:0] event_data;
@@ -88,15 +88,16 @@ module top #(
         .start_evt(start_evt), .inject_evt(inject_evt), .end_evt(end_evt), .abort_evt(abort_evt),
         .aborted_hold(aborted_hold), .invalid(invalid),
         .local_active(local_active), .batch_active(batch_active),
-        .active_batch_run(active_batch_run)
+        .active_batch_run(active_batch_run), .hold_at_boundary(hold_at_boundary)
     );
     encoder_ab encoder (
         .clk(w_clk), .reset(reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
+        .hold_at_boundary(hold_at_boundary),
         .enc_a(enc_a), .enc_b(enc_b)
     );
     diag_capture capture (
         .clk(w_clk), .reset(reset), .start_evt(start_evt), .inject_evt(inject_evt),
-        .diag_rise(diag_rise && batch_active && (phase == 2 || inject_evt)),
+        .diag_rise(diag_rise && active_batch_run),
         .scenario(scenario), .tick_us(tick_us),
         .diag_evt(diag_evt), .t0_us(t0_us), .t1_us(t1_us),
         .latency_us(latency_us), .timing_valid(timing_valid), .diag_seen(diag_seen)
@@ -132,7 +133,8 @@ module top #(
         .records({
             {8'd6, saved_run_seq, saved_scenario, 8'd3, saved_tick, 32'd0, saved_flags},
             {8'd5, saved_run_seq, saved_scenario, 8'd3, saved_tick, 32'd0, measured_flags},
-            {8'd4, saved_run_seq, saved_scenario, saved_phase, t1_us, latency_us, measured_flags},
+            {8'd4, saved_run_seq, saved_scenario, saved_phase, t1_us,
+             (timing_valid ? latency_us : 32'd0), measured_flags},
             {8'd3, saved_run_seq, saved_scenario, 8'd2, saved_tick, 32'd0, saved_flags},
             {8'd2, saved_run_seq, saved_scenario, 8'd1, saved_tick, 32'd0,
              {saved_flags[15:3], 1'b0, saved_flags[1:0]}}

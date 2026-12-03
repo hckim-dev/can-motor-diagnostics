@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-// Captures t0 at the injected hold and measures the first following DIAG edge.
+// 주입 후 첫 DIAG 지연과 정상·기준 구간의 비계측 상승을 기록한다.
 module diag_capture(
     input  wire        clk,
     input  wire        reset,
@@ -16,9 +16,10 @@ module diag_capture(
     output reg         timing_valid,
     output reg         diag_seen
 );
-    localparam [7:0] SC_NORMAL=1, SC_NO_EDGE=2, SC_GAP_500=3;
+    localparam [7:0] SC_NO_EDGE=2, SC_GAP_500=3;
     reg t0_valid;
     reg capture_done;
+    reg unmeasured_reported;
 
     always @(posedge clk) begin
         if (reset) begin
@@ -30,6 +31,7 @@ module diag_capture(
             diag_seen <= 1'b0;
             t0_valid <= 1'b0;
             capture_done <= 1'b0;
+            unmeasured_reported <= 1'b0;
         end else begin
             diag_evt <= 1'b0;
 
@@ -41,6 +43,7 @@ module diag_capture(
                 diag_seen <= 1'b0;
                 t0_valid <= 1'b0;
                 capture_done <= 1'b0;
+                unmeasured_reported <= 1'b0;
             end else if (inject_evt && (scenario == SC_NO_EDGE || scenario == SC_GAP_500)) begin
                 t0_us <= tick_us;
                 t0_valid <= 1'b1;
@@ -59,6 +62,10 @@ module diag_capture(
                 diag_seen <= 1'b1;
                 diag_evt <= 1'b1;
                 capture_done <= 1'b1;
+            end else if (diag_rise && !capture_done && !unmeasured_reported) begin
+                t1_us <= tick_us;
+                diag_evt <= 1'b1;
+                unmeasured_reported <= 1'b1;
             end
         end
     end

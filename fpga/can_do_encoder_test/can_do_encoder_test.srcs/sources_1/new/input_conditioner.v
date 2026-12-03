@@ -15,12 +15,12 @@ module input_conditioner(
     );
 
     // 외부 TEST_READY 입력 동기화용 플립플롭 2개
-    reg test_ready_ff1;
-    reg test_ready_ff2;
+    (* ASYNC_REG = "TRUE" *) reg test_ready_ff1;
+    (* ASYNC_REG = "TRUE" *) reg test_ready_ff2;
 
     // 외부 DIAG_FAULT 입력 동기화용 플립플롭 2개
-    reg diag_fault_ff1;
-    reg diag_fault_ff2;
+    (* ASYNC_REG = "TRUE" *) reg diag_fault_ff1;
+    (* ASYNC_REG = "TRUE" *) reg diag_fault_ff2;
 
     // 이전 클럭에서의 동기화 값
     reg ready_prev;

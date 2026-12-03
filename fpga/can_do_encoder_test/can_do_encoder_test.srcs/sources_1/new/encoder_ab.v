@@ -8,6 +8,7 @@ module encoder_ab #(
     input  wire       reset,
     input  wire       tick_ce,
     input  wire [2:0] wave_cmd,
+    input  wire       hold_at_boundary,
     output reg        enc_a,
     output reg        enc_b
 );
@@ -42,7 +43,7 @@ module encoder_ab #(
             enc_a <= 1'b0;
             enc_b <= 1'b0;
             resume_seen <= 1'b0;
-        end else if (wave_cmd == W_HOLD) begin
+        end else if (wave_cmd == W_HOLD || hold_at_boundary) begin
             step_count <= 32'd0;
             resume_seen <= 1'b0;
         end else if (wave_cmd == W_RESUME) begin
