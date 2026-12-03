@@ -24,6 +24,8 @@ static bool permitAllowed;
 static uint32_t lastPermitMs;
 static bool abortRequested;
 static bool shaftStopped;
+static volatile bool telemetryRunning;
+static volatile uint16_t telemetryPwmPermille;
 
 static bool canDrive(uint32_t now)
 {
@@ -84,10 +86,30 @@ void MotorControl_UpdateLocalState(bool safeToDrive, bool shaftIsStopped)
 static void setPwm(TIM_HandleTypeDef *timer, MotorDirection direction,
                    uint32_t compare)
 {
+    const uint32_t counts = __HAL_TIM_GET_AUTORELOAD(timer) + 1U;
+
     __HAL_TIM_SET_COMPARE(timer, TIM_CHANNEL_1,
                          direction == MOTOR_DIR_FORWARD ? compare : 0U);
     __HAL_TIM_SET_COMPARE(timer, TIM_CHANNEL_2,
                          direction == MOTOR_DIR_REVERSE ? compare : 0U);
+    telemetryRunning = direction != MOTOR_DIR_NONE && compare != 0U;
+    telemetryPwmPermille = telemetryRunning
+                               ? (uint16_t)((compare * 1000U) / counts)
+                               : 0U;
+}
+
+void MotorControl_GetTelemetry(bool *running, uint16_t *pwmPermille)
+{
+    taskENTER_CRITICAL();
+    if (running != NULL)
+    {
+        *running = telemetryRunning;
+    }
+    if (pwmPermille != NULL)
+    {
+        *pwmPermille = telemetryPwmPermille;
+    }
+    taskEXIT_CRITICAL();
 }
 
 static void motorTask(void *argument)

@@ -1,0 +1,50 @@
+"""Send bench direction frames or read CAN DO ELECTRIC frames over SocketCAN."""
+import argparse
+import socket
+import struct
+import time
+
+FRAME = struct.Struct("=IB3x8s")
+ELECTRIC = struct.Struct("<HhHBB")
+
+
+def send(bus, direction, sequence):
+    payload = struct.pack("<BBH", 0xA5, direction, sequence)
+    bus.send(FRAME.pack(0x600, len(payload), payload))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("interface", help="SocketCAN interface, e.g. can0")
+    parser.add_argument("action", choices=("monitor", "forward", "reverse", "stop"))
+    args = parser.parse_args()
+    with socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW) as bus:
+        bus.bind((args.interface,))
+        if args.action == "monitor":
+            while True:
+                identifier, length, payload = FRAME.unpack(bus.recv(FRAME.size))
+                if identifier == 0x211 and length == 8:
+                    sequence, current, voltage, flags, age = ELECTRIC.unpack(payload)
+                    current = f"{current} mA" if flags & 1 else "invalid"
+                    voltage = f"{voltage} mV" if flags & 2 else "invalid"
+                    print(f"{sequence}: current={current} voltage={voltage} age_10ms={age}", flush=True)
+        elif args.action == "stop":
+            send(bus, 0, 0)
+        else:
+            direction = 1 if args.action == "forward" else 2
+            sequence = 0
+            try:
+                while True:
+                    send(bus, direction, sequence)
+                    sequence = (sequence + 1) & 0xFFFF
+                    time.sleep(0.05)
+            finally:
+                send(bus, 0, sequence)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+

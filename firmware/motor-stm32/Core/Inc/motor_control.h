@@ -13,6 +13,7 @@ typedef enum {
 void MotorControl_OnPermit(bool allowed);
 void MotorControl_OnDirection(MotorDirection direction);
 void MotorControl_UpdateLocalState(bool safeToDrive, bool IsStopped);
+void MotorControl_GetTelemetry(bool *running, uint16_t *pwmPermille);
 void main_MotorControl(TIM_HandleTypeDef *timer);
 
 #endif
