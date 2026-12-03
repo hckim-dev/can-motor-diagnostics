@@ -1,24 +1,34 @@
 `timescale 1ns/1ps
 module tb_top_integrated;
     localparam integer CLOCKS_PER_BIT = 4;
+    localparam integer STATUS_PERIOD_MS = 1;
+    localparam integer FAULT_END_US = 2700;
+    localparam integer RUN_EVENT_COUNT = 19;
     reg clk=0, reset=1, btnU=0, btnD=0, test_ready=0, diag_fault=0;
     reg [2:0] sw=0;
     wire uart_tx, enc_a, enc_b;
     wire [3:0] an;
     wire [7:0] seg;
     wire [15:0] led;
-    top #(.CLOCK_HZ(1_000_000), .CLOCKS_PER_BIT(CLOCKS_PER_BIT), .INITIAL_TX_SEQ(0)) dut(.*);
+    top #(
+        .CLOCK_HZ(1_000_000), .CLOCKS_PER_BIT(CLOCKS_PER_BIT), .INITIAL_TX_SEQ(0),
+        .STATUS_PERIOD_MS(STATUS_PERIOD_MS)
+    ) dut(.*);
     defparam dut.controls.STABLE_CYCLES=3;
-    defparam dut.controller.BASELINE_US=20;
-    defparam dut.controller.NORMAL_END_US=60;
-    defparam dut.controller.FAULT_END_US=50;
+    defparam dut.controller.BASELINE_US=2200;
+    defparam dut.controller.NORMAL_END_US=4800;
+    defparam dut.controller.FAULT_END_US=FAULT_END_US;
     defparam dut.controller.GAP_US=10;
     defparam dut.controller.READY_GRACE_US=5;
     defparam dut.encoder.QUAD_STEP_US=5;
     always #5 clk=~clk;
-    reg [119:0] expected_records [0:31];
-    reg [7:0] expected_kinds [0:11];
+    reg [119:0] expected_records [0:127];
+    reg [31:0] expected_events [0:RUN_EVENT_COUNT-1];
+    reg [31:0] previous_status_tick;
+    reg [15:0] idle_status_run;
+    reg baseline_status_seen=0, observe_status_seen=0, status_deferred=0;
     integer accepted=0, received=0, index, bit_index;
+    integer run_events=0, status_count=0;
     reg [7:0] frame [0:21];
     reg [15:0] crc;
     reg [119:0] actual;
@@ -32,19 +42,52 @@ module tb_top_integrated;
             crc_next=work;
         end
     endfunction
-    always @(posedge clk) if(!reset && dut.event_valid && dut.event_ready) begin
-        if(accepted>=12 || dut.event_data[119:112] !== expected_kinds[accepted])
-            $fatal(1,"event order at %0d: type %0d",accepted,dut.event_data[119:112]);
-        if(dut.event_data[119:112]==4 && (dut.event_data[47:16]==0 || !dut.event_data[2]))
-            $fatal(1,"DIAG must carry measured latency and timing_valid");
-        if(dut.event_data[111:96] !== (accepted<2 ? 16'd1 : accepted<6 ? 16'd2 : accepted<10 ? 16'd3 : 16'd4) ||
-           dut.event_data[95:88] !== (accepted<2 || accepted>=10 ? 8'd1 : accepted<6 ? 8'd2 : 8'd3))
-            $fatal(1,"run/scenario snapshot at %0d",accepted);
-        if(dut.event_data[119:112]==4 &&
-           (dut.event_data[47:16] !== dut.t1_us-dut.t0_us || dut.event_data[79:48] !== dut.t1_us))
-            $fatal(1,"DIAG timestamp/latency snapshot");
-        expected_records[accepted]=dut.event_data;
-        accepted=accepted+1;
+    always @(posedge clk) if (!reset) begin
+        if (dut.status_pending && !dut.uart_queue_idle && !dut.send_status)
+            status_deferred=1;
+        if (dut.event_valid && dut.event_ready) begin
+            if (accepted >= 128)
+                $fatal(1,"unexpected UART frame count");
+            if (dut.event_data[119:112] == 1) begin
+                if (dut.event_data[47:16] != 0 || dut.scheduled_valid || dut.event_requests)
+                    $fatal(1,"STATUS must yield to run events and carry no value");
+                case (dut.event_data[87:80])
+                    0: begin
+                        if (dut.event_data[95:88] != 0 || dut.event_data[2])
+                            $fatal(1,"idle STATUS must have no scenario or valid timing");
+                        idle_status_run=dut.event_data[111:96];
+                    end
+                    1, 2: begin
+                        if (dut.event_data[111:96] == 0 || dut.event_data[95:88] == 0)
+                            $fatal(1,"active STATUS must identify the run");
+                        if (dut.event_data[111:96] == 1) begin
+                            if (dut.event_data[87:80] == 1)
+                                baseline_status_seen=1;
+                            else
+                                observe_status_seen=1;
+                        end
+                    end
+                    default: $fatal(1,"unexpected STATUS phase");
+                endcase
+                if (status_count == 2 &&
+                    dut.event_data[79:48] - previous_status_tick != STATUS_PERIOD_MS * 1000)
+                    $fatal(1,"idle STATUS period");
+                previous_status_tick=dut.event_data[79:48];
+                status_count=status_count+1;
+            end else begin
+                if (run_events >= RUN_EVENT_COUNT ||
+                    dut.event_data[119:88] !== expected_events[run_events])
+                    $fatal(1,"kind/run/scenario at %0d: %h",run_events,dut.event_data[119:88]);
+                if (dut.event_data[119:112] == 4 &&
+                    (dut.event_data[47:16] == 0 || !dut.event_data[2] ||
+                     dut.event_data[47:16] !== dut.t1_us-dut.t0_us ||
+                     dut.event_data[79:48] !== dut.t1_us))
+                    $fatal(1,"DIAG must carry valid measured latency and timestamp");
+                run_events=run_events+1;
+            end
+            expected_records[accepted]=dut.event_data;
+            accepted=accepted+1;
+        end
     end
     initial forever begin
         for(index=0;index<22;index=index+1) begin
@@ -69,6 +112,11 @@ module tb_top_integrated;
                 frame[17],frame[16],frame[15],frame[14],frame[19],frame[18]};
         if(received>=accepted || actual!==expected_records[received])
             $fatal(1,"UART snapshot mismatch at %0d",received);
+        if ($test$plusargs("uart_hex")) begin
+            $write("UART ");
+            for (index=0;index<22;index=index+1) $write("%02x",frame[index]);
+            $write("\n");
+        end
         received=received+1;
     end
     task cycles(input integer n);
@@ -83,23 +131,42 @@ module tb_top_integrated;
         cycles(6);
         @(negedge clk); test_ready=1;
     endtask
+    task press_stop;
+        @(negedge clk); btnD=1; cycles(8);
+        if (dut.batch_active || {enc_a,enc_b} !== 0)
+            $fatal(1,"STOP must cancel batch and return to 00");
+        @(negedge clk); btnD=0; cycles(8);
+    endtask
     initial begin
-        expected_kinds[0]=2; expected_kinds[1]=5;
-        expected_kinds[2]=2; expected_kinds[3]=3; expected_kinds[4]=4; expected_kinds[5]=5;
-        expected_kinds[6]=2; expected_kinds[7]=3; expected_kinds[8]=4; expected_kinds[9]=5;
-        expected_kinds[10]=2; expected_kinds[11]=6;
+        // 프레임 종류, 회차 번호, 시나리오 순으로 기대값을 비교한다.
+        expected_events[0]=32'h02_0001_01; expected_events[1]=32'h03_0001_01; expected_events[2]=32'h05_0001_01;
+        expected_events[3]=32'h02_0002_02; expected_events[4]=32'h03_0002_02;
+        expected_events[5]=32'h04_0002_02; expected_events[6]=32'h05_0002_02;
+        expected_events[7]=32'h02_0003_03; expected_events[8]=32'h03_0003_03;
+        expected_events[9]=32'h04_0003_03; expected_events[10]=32'h05_0003_03;
+        expected_events[11]=32'h02_0004_01; expected_events[12]=32'h06_0004_01;
+        expected_events[13]=32'h02_0005_01; expected_events[14]=32'h03_0005_01; expected_events[15]=32'h05_0005_01;
+        expected_events[16]=32'h02_0006_01; expected_events[17]=32'h03_0006_01; expected_events[18]=32'h05_0006_01;
         cycles(5); @(negedge clk); reset=0; cycles(10);
         if(an!==4'b1110 || seg!==8'h92) $fatal(1,"idle FND S");
+        wait(status_count==3);
+        if(idle_status_run!==0) $fatal(1,"boot STATUS run/scenario");
         press_start();
         if(!dut.batch_active || dut.run_seq!=0) $fatal(1,"must wait for READY");
         if(dut.u_fnd_controller.u_fnd_digit_display.display_data!==16'hfffb)
             $fatal(1,"waiting FND P");
+        press_stop();
+        if(run_events!=0 || dut.run_seq!=0) $fatal(1,"STOP before first run must not create ABORT");
+        press_start();
         @(negedge clk); test_ready=1;
         wait(dut.wave_cmd==1); #1;
         if({enc_a,enc_b}!==0) $fatal(1,"START must begin at 00");
         wait({enc_a,enc_b}==2'b01);
         wait({enc_a,enc_b}==2'b11);
         wait({enc_a,enc_b}==2'b10);
+        wait(dut.inject_evt); #1;
+        if(dut.wave_cmd!=2 || dut.timing_valid)
+            $fatal(1,"NORMAL INJECT must preserve the waveform and leave timing invalid");
         wait(dut.end_evt); cycles(2);
         if(dut.wave_cmd!=2) $fatal(1,"NORMAL must keep running until READY falls");
         next_ready();
@@ -116,7 +183,7 @@ module tb_top_integrated;
         if(dut.wave_cmd!=2) $fatal(1,"GAP resume");
         // Account for the two input synchronizer stages: DIAG and READY fall
         // reach the controller on the END boundary, not after observation closes.
-        wait(dut.controller.run_elapsed==48);
+        wait(dut.controller.run_elapsed==FAULT_END_US-2);
         @(negedge clk); diag_fault=1; test_ready=0;
         wait(dut.end_evt); #1;
         if(!dut.diag_evt || !dut.timing_valid) $fatal(1,"DIAG/END boundary capture");
@@ -124,21 +191,34 @@ module tb_top_integrated;
         @(negedge clk); test_ready=0; diag_fault=0; cycles(6);
         if(dut.batch_active || dut.invalid) $fatal(1,"batch completion");
         press_start(); next_ready(); wait(dut.start_evt);
-        @(negedge clk); btnD=1; cycles(8);
-        if(dut.batch_active || {enc_a,enc_b}!==0) $fatal(1,"STOP must return to 00");
-        @(negedge clk); btnD=0; test_ready=0; cycles(10);
-        wait(received==12);
+        press_stop();
+        @(negedge clk); test_ready=0; cycles(10);
+
+        press_start(); next_ready();
+        wait(dut.end_evt); cycles(3);
+        press_stop();
+        @(negedge clk); test_ready=0; cycles(10);
+
+        press_start(); next_ready();
+        wait(dut.end_evt); cycles(3);
+        @(negedge clk); test_ready=0; cycles(10);
+        if(!dut.batch_active || dut.wave_cmd!=0) $fatal(1,"must wait between runs");
+        wait(idle_status_run==6);
+        press_stop();
+        wait(run_events==RUN_EVENT_COUNT && received==accepted);
+        if(!baseline_status_seen || !observe_status_seen || !status_deferred)
+            $fatal(1,"missing active or deferred STATUS coverage");
         if(led[1] || led[2]) $fatal(1,"unexpected overflow/invalid");
         @(negedge clk); btnU=1; sw=3'b111; cycles(12);
         if(!dut.local_active || dut.wave_cmd!=0) $fatal(1,"held button on mode entry");
         @(negedge clk); btnU=0; cycles(8);
         press_start();
-        if(dut.run_seq!=4 || accepted!=12 || dut.wave_cmd==0)
+        if(dut.run_seq!=6 || run_events!=RUN_EVENT_COUNT || dut.wave_cmd==0)
             $fatal(1,"local mode must reuse waveform without batch events");
         @(negedge clk); sw=0; cycles(10);
         if({enc_a,enc_b}!==0 || dut.local_active) $fatal(1,"local mode exit");
-        $display("PASS: Top NORMAL/NO_EDGE/GAP, READY/DIAG latency, UART snapshots/CRC, STOP and local mode");
+        $display("PASS: Top scenarios, DIAG timing, STATUS cadence/priority, UART sequence/CRC and STOP boundaries");
         $finish;
     end
-    initial begin #500_000; $fatal(1,"Top timeout"); end
+    initial begin #800_000; $fatal(1,"Top timeout"); end
 endmodule

@@ -38,7 +38,9 @@ top
   └─ fnd_controller
 ```
 
-이벤트는 `event_valid && event_ready`인 클록에 저장됩니다. BASELINE_START / INJECT / DIAG_EDGE / END / ABORT를 실제 시험 상태와 계측값으로 송신합니다. 작은 선행 큐가 같은 클록의 이벤트를 보존하며 INJECT → DIAG → END 순서를 유지합니다. END의 시나리오는 다음 회차로 전환되어도 이전 회차 값으로 보존합니다. 주기 STATUS 송신은 이번 연결 범위에 포함하지 않았습니다.
+이벤트는 `event_valid && event_ready`인 클록에 저장됩니다. BASELINE_START / INJECT / DIAG_EDGE / END / ABORT를 실제 시험 상태와 계측값으로 송신합니다. 작은 선행 큐가 같은 클록의 이벤트를 보존하며 INJECT → DIAG → END 순서를 유지합니다. END의 시나리오는 다음 회차로 전환되어도 이전 회차 값으로 보존합니다. NORMAL은 파형을 유지하면서 INJECT로 관측 시작을 알립니다. 중단 버튼은 열린 회차에만 ABORT를 보냅니다.
+
+부팅 직후와 이후 100ms 주기로 STATUS를 송신합니다. 시험 이벤트가 대기 중이면 STATUS 요청 하나를 유지하고, 송신할 때 최신 상태를 담습니다. 열린 회차가 없을 때는 phase와 scenario를 0으로 보고하고 마지막 run_seq를 유지합니다.
 
 FND 상태는 `0=S`, `1=P`, `2=r`, `3=d`입니다. FIFO overflow는 `E001`, 상위 시험 제어기의 `invalid`는 `E002`로 표시합니다. 두 오류가 동시에 있으면 `E001`이 우선이며, 이후 수락되는 UART 이벤트의 `flags[3]`에도 오류 상태를 반영합니다.
 
@@ -58,7 +60,7 @@ FND 상태는 `0=S`, `1=P`, `2=r`, `3=d`입니다. FIFO overflow는 `E001`, 상�
 
 스위치·버튼은 2단 동기화 및 20 ms 안정 확인을 거칩니다. 모드 진입 시 이미 눌린 버튼은 해제 후 다시 눌러야 합니다. 배치 시작 요청 후 새 READY 상승이 있어야 첫 회차가 시작됩니다. 이미 READY가 HIGH라면 재준비를 통해 LOW→HIGH를 만들어야 합니다. 각 회차 사이에도 STM32 STOP·필요 시 RESET·새 ARM_TEST가 필요합니다.
 
-LED0=이벤트 FIFO 수락 가능, LED1=overflow, LED2=invalid, LED3=READY, LED4=DIAG, LED5=배치 활성, LED6=로컬 활성입니다. FND는 유휴 S, 대기 P, 파형 실행 r, 종료 d와 기존 E001/E002를 사용합니다. 로컬 모드는 회차 번호와 UART 시험 이벤트를 만들지 않습니다.
+LED0=이벤트 FIFO 수락 가능, LED1=overflow, LED2=invalid, LED3=READY, LED4=DIAG, LED5=배치 활성, LED6=로컬 활성입니다. FND는 유휴 S, 대기 P, 파형 실행 r, 종료 d와 기존 E001/E002를 사용합니다. 로컬 모드는 STATUS에 유휴 상태를 보고합니다.
 
 로컬 파형 확인은 [v1.5 관측 절차](../docs/FPGA_구현_스펙_v1.5.md)에 따라 모터 전원 차단·A/B 하네스 분리 후 수행합니다. READY·DIAG는 공통 GND의 3.3 V 로직 입력입니다.
 
@@ -68,8 +70,8 @@ Vivado에서 프로젝트를 다시 연 뒤 **Run Simulation → Run Behavioral 
 
 - NORMAL → NO_EDGE → GAP_500, READY 재상승 게이트와 A/B 전이
 - DIAG 지연과 이벤트별 회차·시나리오 스냅샷
-- 12개 실제 UART 프레임의 데이터 보존·순번·CRC
-- 버튼 중단, 로컬 모드 진입·실행·종료 및 모드 진입 시 눌린 버튼 무시
+- STATUS 주기·시험 이벤트 우선 송신, UART 프레임의 데이터·순번·CRC
+- 첫 READY 전·회차 진행 중·END 직후·회차 사이 버튼 중단, 로컬 모드 진입·실행·종료
 
 `tb_event_scheduler`는 동시 이벤트 순서·송신 정체·포화 상태 동시 읽기/쓰기·overflow·리셋을 별도로 검사합니다. 축소 시간 시뮬레이션은 실물 시간 교정과 보드 실측을 대신하지 않습니다.
 

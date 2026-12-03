@@ -35,7 +35,8 @@ module scenario_ctrl #(
     output wire        aborted_hold,
     output reg         invalid,
     output reg         local_active,
-    output reg         batch_active
+    output reg         batch_active,
+    output wire        active_batch_run
 );
     localparam [7:0] SC_IDLE=0, SC_NORMAL=1, SC_NO_EDGE=2, SC_GAP_500=3;
     localparam [2:0] W_IDLE=0, W_START=1, W_RUN=2, W_HOLD=3, W_RESUME=4;
@@ -51,8 +52,8 @@ module scenario_ctrl #(
     reg [31:0] ready_fall_us;
     wire [31:0] run_elapsed = tick_us - run_start_us;
     wire [31:0] ready_drop_elapsed = tick_us - ready_fall_us;
-    wire active_batch_run = batch_active && !local_mode &&
-                            (state == ST_BASELINE || state == ST_OBSERVE);
+    assign active_batch_run = batch_active && !local_mode &&
+                              (state == ST_BASELINE || state == ST_OBSERVE);
     wire grace_expired = ready_drop_pending && !diag_seen && !diag_rise &&
                          (ready_drop_elapsed >= READY_GRACE_US);
 
@@ -132,11 +133,11 @@ module scenario_ctrl #(
                 invalid <= 1'b1;
 
             if (batch_active && batch_stop) begin
-                abort_evt <= 1'b1;
+                abort_evt <= active_batch_run;
                 batch_active <= 1'b0;
                 local_active <= 1'b0;
                 local_mode <= 1'b0;
-                phase <= 8'd3;
+                phase <= active_batch_run ? 8'd3 : 8'd0;
                 wave_cmd <= W_IDLE;
                 state <= ST_ABORTED;
                 ready_drop_pending <= 1'b0;
@@ -222,13 +223,13 @@ module scenario_ctrl #(
                             if (run_elapsed >= BASELINE_US) begin
                                 phase <= 8'd2;
                                 state <= ST_OBSERVE;
+                                if (!local_mode)
+                                    inject_evt <= 1'b1;
                                 if (scenario == SC_NORMAL) begin
                                     wave_cmd <= W_RUN;
                                 end else begin
                                     wave_cmd <= W_HOLD;
                                     gap_resumed <= 1'b0;
-                                    if (!local_mode)
-                                        inject_evt <= 1'b1;
                                 end
                             end
                         end

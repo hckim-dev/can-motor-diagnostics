@@ -51,6 +51,8 @@ module tb_input_test_control;
     end
 
     always @(negedge clk) begin
+        if (!reset && wave_cmd == W_START && {enc_a, enc_b} !== 2'b00)
+            $fatal(1, "encoder did not start at 00");
         if (reset || wave_cmd == W_IDLE || wave_cmd == W_START) begin
             previous_ab = {enc_a, enc_b};
             expected_ab = 2'b01;
@@ -175,12 +177,10 @@ module tb_input_test_control;
         cycles(2);
         if (scenario!=1 || phase!=1 || run_seq!=1 || start_count!=1)
             $fatal(1, "NORMAL did not start on the synchronized READY rise");
-        if ({enc_a,enc_b} != 2'b00)
-            $fatal(1, "encoder did not start at 00");
 
         // Four-phase sequence and one-bit-at-a-time checks are monitored every clock.
-        cycles(26);
-        if (phase!=2 || inject_count!=0 || wave_cmd!=W_RUN)
+        cycles(27);
+        if (phase!=2 || inject_count!=1 || wave_cmd!=W_RUN)
             $fatal(1, "NORMAL baseline boundary is incorrect");
         cycles(60);
         if (phase!=3 || end_count!=1 || scenario!=1 || wave_cmd!=W_RUN)
@@ -193,7 +193,7 @@ module tb_input_test_control;
         if (scenario!=2 || phase!=1 || run_seq!=2 || start_count!=2)
             $fatal(1, "NO_EDGE did not start as the second automatic case");
         cycles(30);
-        if (phase!=2 || inject_count!=1 || wave_cmd!=W_HOLD)
+        if (phase!=2 || inject_count!=2 || wave_cmd!=W_HOLD)
             $fatal(1, "NO_EDGE did not inject and hold at 1 second");
 
         // Drop READY first, then raise DIAG within the documented grace interval.
@@ -215,7 +215,7 @@ module tb_input_test_control;
         if (scenario!=3 || phase!=1 || run_seq!=3 || start_count!=3)
             $fatal(1, "GAP_500 did not start as the third automatic case");
         cycles(30);
-        if (inject_count!=2 || wave_cmd!=W_HOLD)
+        if (inject_count!=3 || wave_cmd!=W_HOLD)
             $fatal(1, "GAP_500 did not enter HOLD at baseline end");
         cycles(11);
         if (wave_cmd!=W_RESUME)
@@ -223,7 +223,7 @@ module tb_input_test_control;
         cycles(1);
         if (wave_cmd!=W_RUN)
             $fatal(1, "RESUME was not a single transition command");
-        cycles(14);
+        cycles(15);
         if (phase!=3 || end_count!=3 || !batch_active)
             $fatal(1, "GAP_500 END or final READY wait is incorrect");
         ready_low();

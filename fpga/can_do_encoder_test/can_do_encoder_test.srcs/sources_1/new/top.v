@@ -4,7 +4,8 @@ module top #(
     parameter integer CLOCK_HZ = 100_000_000,
     parameter integer FIFO_DEPTH = 16,
     parameter integer CLOCKS_PER_BIT = 868,
-    parameter [15:0] INITIAL_TX_SEQ = 16'd3
+    parameter [15:0] INITIAL_TX_SEQ = 16'd3,
+    parameter integer STATUS_PERIOD_MS = 100
 )(
     input  wire         clk,
     input  wire         reset,
@@ -22,6 +23,7 @@ module top #(
 );
     localparam integer CLOCKS_PER_MS = CLOCK_HZ / 1000;
     localparam integer MS_COUNT_WIDTH = $clog2(CLOCKS_PER_MS);
+    localparam integer STATUS_COUNT_WIDTH = (STATUS_PERIOD_MS > 1) ? $clog2(STATUS_PERIOD_MS) : 1;
     localparam [2:0] ERROR_001 = 3'd4;
     localparam [2:0] ERROR_002 = 3'd5;
 
@@ -43,7 +45,12 @@ module top #(
     wire [2:0] wave_cmd;
     wire start_evt, inject_evt, end_evt, abort_evt, diag_evt;
     wire aborted_hold, invalid, local_active, batch_active, timing_valid, diag_seen;
+    wire active_batch_run;
+    wire scheduled_valid, uart_queue_idle;
+    wire [119:0] scheduled_data;
     wire [119:0] event_data;
+    reg [STATUS_COUNT_WIDTH-1:0] status_ms;
+    reg status_pending;
     wire [2:0] fnd_state = overflow_latched ? ERROR_001 :
                            invalid ? ERROR_002 :
                            phase == 3 ? 3'd3 :
@@ -80,7 +87,8 @@ module top #(
         .scenario(scenario), .phase(phase), .run_seq(run_seq), .wave_cmd(wave_cmd),
         .start_evt(start_evt), .inject_evt(inject_evt), .end_evt(end_evt), .abort_evt(abort_evt),
         .aborted_hold(aborted_hold), .invalid(invalid),
-        .local_active(local_active), .batch_active(batch_active)
+        .local_active(local_active), .batch_active(batch_active),
+        .active_batch_run(active_batch_run)
     );
     encoder_ab encoder (
         .clk(w_clk), .reset(reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
@@ -117,9 +125,10 @@ module top #(
     end
     wire [15:0] measured_flags = {saved_flags[15:3],
                                  timing_valid, saved_flags[1:0]};
+    wire [4:0] event_requests = {delayed_events[3:2], diag_evt, delayed_events[1:0]};
     event_scheduler scheduler (
         .clk(w_clk), .reset(reset),
-        .requests({delayed_events[3:2], diag_evt, delayed_events[1:0]}),
+        .requests(event_requests),
         .records({
             {8'd6, saved_run_seq, saved_scenario, 8'd3, saved_tick, 32'd0, saved_flags},
             {8'd5, saved_run_seq, saved_scenario, 8'd3, saved_tick, 32'd0, measured_flags},
@@ -128,7 +137,7 @@ module top #(
             {8'd2, saved_run_seq, saved_scenario, 8'd1, saved_tick, 32'd0,
              {saved_flags[15:3], 1'b0, saved_flags[1:0]}}
         }),
-        .event_valid(event_valid), .event_data(event_data), .event_ready(event_ready),
+        .event_valid(scheduled_valid), .event_data(scheduled_data), .event_ready(event_ready),
         .overflow_latched(scheduler_overflow)
     );
 
@@ -145,6 +154,35 @@ module top #(
         end
     end
 
+    // 시험 이벤트가 대기 중이면 STATUS 요청 하나만 남기고 송신 시점의 상태를 담는다.
+    wire send_status = status_pending && uart_queue_idle && !scheduled_valid &&
+                       !event_requests && !(start_evt || inject_evt || end_evt || abort_evt);
+    wire [119:0] status_data = {
+        8'd1, run_seq, (active_batch_run ? scenario : 8'd0),
+        (active_batch_run ? phase : 8'd0), tick_us, 32'd0,
+        {uart_flags[15:3], active_batch_run && timing_valid, uart_flags[1:0]}
+    };
+    assign event_valid = scheduled_valid || send_status;
+    assign event_data = send_status ? status_data : scheduled_data;
+
+    always @(posedge w_clk) begin
+        if (reset) begin
+            status_ms <= 0;
+            status_pending <= 1'b1;
+        end else begin
+            if (send_status)
+                status_pending <= 1'b0;
+            if (tick_1ms) begin
+                if (status_ms == STATUS_PERIOD_MS - 1) begin
+                    status_ms <= 0;
+                    status_pending <= !send_status;
+                end else begin
+                    status_ms <= status_ms + 1'b1;
+                end
+            end
+        end
+    end
+
     event_uart_pipeline #(
         .FIFO_DEPTH(FIFO_DEPTH),
         .CLOCKS_PER_BIT(CLOCKS_PER_BIT),
@@ -154,6 +192,7 @@ module top #(
         .reset(reset),
         .event_valid(event_valid),
         .event_ready(event_ready),
+        .queue_idle(uart_queue_idle),
         .event_kind(event_data[119:112]),
         .run_seq(event_data[111:96]),
         .scenario(event_data[95:88]),

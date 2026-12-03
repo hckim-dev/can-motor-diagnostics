@@ -9,6 +9,7 @@ module event_uart_pipeline #(
     input  wire          reset,
     input  wire          event_valid,
     output wire          event_ready,
+    output wire          queue_idle,
     input  wire [7:0]    event_kind,
     input  wire [15:0]   run_seq,
     input  wire [7:0]    scenario,
@@ -28,6 +29,8 @@ module event_uart_pipeline #(
     wire frame_byte_valid;
     wire [7:0] frame_byte;
     wire uart_byte_ready;
+
+    assign queue_idle = !fifo_valid && fifo_pop;
 
     event_fifo #(
         .WIDTH(120),
