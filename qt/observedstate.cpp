@@ -31,6 +31,17 @@ QJsonObject freshValues(const QJsonObject &snapshot)
     return motor.value("link") == "fresh" ? motor.value("sample").toObject() : QJsonObject();
 }
 
+QString scenarioName(const QJsonValue &scenario)
+{
+    switch (scenario.toInt(-1)) {
+    case 1: return QStringLiteral("NORMAL");
+    case 2: return QStringLiteral("NO_EDGE");
+    case 3: return QStringLiteral("GAP_500");
+    default:
+        return scenario.isDouble() ? QString::number(scenario.toDouble()) : scenario.toString();
+    }
+}
+
 bool matchesVerdict(const QJsonObject &context, const QJsonObject &test)
 {
     const QString result = context.value("result").toString();
@@ -190,8 +201,16 @@ QJsonObject ObservedState::dashboard() const
         } else if (code == "MOTOR_FAULT_CHANGED" && context.value("fault_mask").isDouble()) {
             detail = QStringLiteral("0x%1").arg(context.value("fault_mask").toInteger(), 0, 16);
         }
+        QString summary = code;
+        if (category == "test") {
+            const QString name = scenarioName(context.value("scenario_id"));
+            if (!name.isEmpty())
+                summary = name + QStringLiteral(" · ") + summary;
+        }
+        if (!detail.isEmpty())
+            summary += QStringLiteral(" · ") + detail;
         rows.append(QJsonArray{QString::number(event.value("mono_ms").toDouble() / 1000, 'f', 3) + " s",
-                               category, detail.isEmpty() ? code : code + " · " + detail});
+                               category, summary});
     }
     const auto fault = motor.value("fault_mask").toInteger(-1);
     const QString source = rpmSource(values);
@@ -215,7 +234,7 @@ QJsonObject ObservedState::dashboard() const
         {"estop_active", op.value("estop_active")},
         {"test", status},
         {"run_id", runId},
-        {"scenario_id", scenario.isDouble() ? QString::number(scenario.toInt()) : scenario.toString(QStringLiteral("—"))},
+        {"scenario_id", scenarioName(scenario)},
         {"reason", reason},
         {"latency_ms", latency},
         {"limit_ms", limit},

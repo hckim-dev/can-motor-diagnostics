@@ -82,6 +82,7 @@ void RpmPlot::paintEvent(QPaintEvent *)
     painter.setClipRect(plot.adjusted(-1, -1, 1, 1));
     for (int channel = 0; channel < 2; ++channel) {
         QPainterPath path;
+        QPolygonF isolated;
         bool drawLine = false;
         for (qsizetype index = 0; index < series.size(); ++index) {
             const auto value = series.at(index).toArray().at(channel);
@@ -90,14 +91,27 @@ void RpmPlot::paintEvent(QPaintEvent *)
                 continue;
             }
             auto position = point(int(index), value.toDouble());
-            if (drawLine)
+            if (drawLine) {
                 path.lineTo(position);
-            else
+            } else {
                 path.moveTo(position);
+                const bool nextValid = index + 1 < series.size() &&
+                                       series.at(index + 1).toArray().at(channel).isDouble();
+                if (!nextValid)
+                    isolated.append(position);
+            }
             drawLine = true;
         }
-        painter.setPen(seriesPen(channel));
+        auto pen = seriesPen(channel);
+        painter.setPen(pen);
         painter.drawPath(path);
+        if (!isolated.isEmpty()) {
+            pen.setStyle(Qt::SolidLine);
+            pen.setCapStyle(Qt::RoundCap);
+            pen.setWidth(channel == 0 ? 4 : 3);
+            painter.setPen(pen);
+            painter.drawPoints(isolated);
+        }
     }
     painter.restore();
 

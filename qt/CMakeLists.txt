@@ -50,9 +50,9 @@ if(CAN_DO_BUILD_QT_CHECKS)
     qt_add_executable(tcp_dashboard_check tests/tcp_dashboard_check.cpp ${dashboard_sources})
     target_link_libraries(tcp_dashboard_check PRIVATE Qt::Network Qt::Widgets Qt::Test)
     add_test(NAME tcp_dashboard COMMAND tcp_dashboard_check -o tcp_dashboard.log,txt
-        framesAndRecovery independentlyReportedFaultAndEstop frameLimitsAndValidation
+        framesAndRecovery verdictAcrossBackendSessions independentlyReportedFaultAndEstop frameLimitsAndValidation
         partialSamplesAndGraph verdictSurvivesEventHistoryLimit
-        armCommandAndBackendState liveControlsFitCompactView invalidRpmDoesNotStart virtualStartStopAndReconnect
+        armCommandAndBackendState fpgaBatchProgress liveMeasurementTextFits liveControlsFitCompactView invalidRpmDoesNotStart virtualStartStopAndReconnect
         readOnlyOverridesProfile rejectsCommandBeforeExpiryTimerRuns commandPreconditions)
     set_tests_properties(tcp_dashboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1")
     foreach(scale IN ITEMS 1 1.25)

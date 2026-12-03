@@ -153,6 +153,11 @@ bool TcpObserver::acceptLine(const QByteArray &line)
     if (streamId.isEmpty()) {
         if (type != "hello" || sequence != 0 || data.value("protocol") != "2.1")
             return false;
+        const QString session = data.value("backend_session").toString();
+        if (session.isEmpty() || session != backendSession) {
+            backendSession = session;
+            emit backendSessionChanged();
+        }
         streamId = id;
         streamSource = source;
         latestCommand.clear();

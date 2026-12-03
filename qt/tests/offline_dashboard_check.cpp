@@ -10,6 +10,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QStyleOptionSpinBox>
 #include <QTableWidget>
 #include <QTest>
 #include <QTextEdit>
@@ -187,6 +188,16 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     QVERIFY(!hasMeasuredTrace(history.width() * 4 / 5, history.width() * 9 / 10));
 
     selector->setCurrentIndex(12);
+    QStyleOptionSpinBox spinStyle;
+    spinStyle.initFrom(rpm);
+    spinStyle.stepEnabled = QAbstractSpinBox::StepUpEnabled | QAbstractSpinBox::StepDownEnabled;
+    const int initialRpm = rpm->value();
+    for (auto part : {QStyle::SC_SpinBoxUp, QStyle::SC_SpinBoxDown}) {
+        const QRect hit = rpm->style()->subControlRect(QStyle::CC_SpinBox, &spinStyle, part, rpm);
+        QVERIFY(!hit.isEmpty());
+        QTest::mouseClick(rpm, Qt::LeftButton, Qt::NoModifier, hit.center());
+        QCOMPARE(rpm->value(), part == QStyle::SC_SpinBoxUp ? initialRpm + 1 : initialRpm);
+    }
     rpm->setValue(425);
     primary->click();
     QVERIFY(command->text().contains(QStringLiteral("425 RPM")));
@@ -248,12 +259,21 @@ void OfflineDashboardCheck::longTextAndHistory()
     QStringList headers;
     QString firstEvent;
     int rowCount = 0;
+    bool metadataFits = true;
     QTimer::singleShot(0, &window, [&] {
         for (auto *dialog : window.findChildren<QDialog *>()) {
             if (auto *table = dialog->findChild<QTableWidget *>("eventHistory")) {
                 for (int index = 0; index < table->columnCount(); ++index)
                     headers.append(table->horizontalHeaderItem(index)->text());
                 rowCount = table->rowCount();
+                const int textMargin = table->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, table) + 1;
+                for (int row = 0; row < rowCount; ++row) {
+                    for (int column : {0, 1}) {
+                        const auto *item = table->item(row, column);
+                        const int textWidth = table->fontMetrics().horizontalAdvance(item->text());
+                        metadataFits &= table->visualItemRect(item).width() >= textWidth + 2 * textMargin;
+                    }
+                }
                 if (const auto *item = table->item(0, 2))
                     firstEvent = item->text();
             }
@@ -263,6 +283,7 @@ void OfflineDashboardCheck::longTextAndHistory()
     eventButton->click();
     QCOMPARE(headers, (QStringList{QStringLiteral("시각"), QStringLiteral("분류"), QStringLiteral("내용")}));
     QCOMPARE(rowCount, 2);
+    QVERIFY2(metadataFits, "Event time and category must fit inside their cells");
     QCOMPARE(firstEvent, shortEvent);
 
     selector->setCurrentIndex(0);

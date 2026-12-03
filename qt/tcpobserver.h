@@ -32,6 +32,7 @@ public:
     QString commandStatus() const;
 
 signals:
+    void backendSessionChanged();
     void statusChanged();
     void commandChanged();
     void packetReceived(const QString &type, const QJsonObject &data, qint64 monoMs);
@@ -65,6 +66,7 @@ private:
     QTimer deadline;
     QTimer retry;
     QByteArray line;
+    QString backendSession;
     QString streamId;
     QString streamSource;
     QString errorText;

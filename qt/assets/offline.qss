@@ -27,7 +27,15 @@ QPushButton#primary:pressed { background: #2DD4BF; }
 QPushButton#stop { color: #FDA4AF; border-color: #FDA4AF; }
 QPushButton#stop:hover { background: #382538; }
 QPushButton#stop:pressed { background: #4B293B; }
-QSpinBox { background: #0F172A; border-radius: 6px; padding: 0 8px; }
+QSpinBox { background: #0F172A; border-radius: 6px; padding: 0 26px 0 8px; }
+QSpinBox::up-button, QSpinBox::down-button {
+    subcontrol-origin: border; width: 24px; height: 15px; border: 0;
+}
+QSpinBox::up-button { subcontrol-position: top right; top: 1px; right: 1px; }
+QSpinBox::down-button { subcontrol-position: bottom right; bottom: 1px; right: 1px; }
+QSpinBox::up-arrow { image: url(:/offline/up.xpm); width: 9px; height: 5px; }
+QSpinBox::down-arrow, QComboBox::down-arrow { image: url(:/offline/down.xpm); width: 9px; height: 5px; }
+QComboBox::drop-down { subcontrol-origin: border; subcontrol-position: center right; width: 26px; border: 0; }
 QPushButton:disabled, QPushButton#primary:disabled, QPushButton#stop:disabled, QSpinBox:disabled {
     background: #253146; color: #A8B5C7; border: 1px solid #475569;
 }
@@ -35,6 +43,7 @@ QSpinBox[invalidInput="true"]:enabled { border-color: #FDA4AF; }
 QComboBox QAbstractItemView { background: #182338; color: #F1F5F9; selection-background-color: #334155; }
 QTextEdit#reason { color: #F1F5F9; background: transparent; border: 0; }
 QDialog { color: #F1F5F9; background: #182338; }
+QDialog QPushButton { min-width: 54px; min-height: 42px; }
 QPushButton#commandDetails { font-size: 12px; padding: 0 5px; }
 QTextEdit#commandFullText, QTableWidget#eventHistory {
     background: #0F172A; color: #F1F5F9; border: 1px solid #334155; gridline-color: #334155;

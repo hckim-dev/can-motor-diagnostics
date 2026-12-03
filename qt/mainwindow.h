@@ -61,6 +61,7 @@ private:
     int pendingButton = -1;
     QComboBox *selector = nullptr;
     QLabel *brandLabel = nullptr;
+    QLabel *replayCaption = nullptr;
     QLabel *sourceLabel = nullptr;
     std::array<QLabel *, 4> serviceLabels{};
     QLabel *motorState = nullptr;

@@ -9,11 +9,13 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QUuid>
 #include <QTcpServer>
 #include <QTest>
@@ -102,11 +104,14 @@ class TcpDashboardCheck : public QObject
 
 private slots:
     void framesAndRecovery();
+    void verdictAcrossBackendSessions();
     void independentlyReportedFaultAndEstop();
     void frameLimitsAndValidation();
     void partialSamplesAndGraph();
     void verdictSurvivesEventHistoryLimit();
     void armCommandAndBackendState();
+    void fpgaBatchProgress();
+    void liveMeasurementTextFits();
     void liveControlsFitCompactView();
     void invalidRpmDoesNotStart();
     void virtualStartStopAndReconnect();
@@ -157,7 +162,7 @@ void TcpDashboardCheck::framesAndRecovery()
     QVERIFY(label(window, "rpmSource").contains("시험 신호 RPM"));
     QVERIFY(label(window, "motorState").contains("FAULT"));
     QVERIFY(label(window, "verdict").contains("PASS"));
-    QVERIFY(label(window, "scenario").contains("2"));
+    QVERIFY(label(window, "scenario").contains("NO_EDGE"));
     QVERIFY(label(window, "latency").contains("0 ms"));
     QVERIFY(!label(window, "latency").startsWith("FPGA 응답   —"));
     QVERIFY(window.findChild<QTextEdit *>("reason")->toPlainText().contains("증거 저장됨"));
@@ -206,10 +211,65 @@ void TcpDashboardCheck::framesAndRecovery()
     replacement->write(packet("snapshot", 1, replaySnapshot, "second", "replay") +
         packet("event", 2, verdictEvent("unique", "run-1"), "second", "replay"));
     QTRY_COMPARE(label(window, "metric0"), QString("111"));
+    QVERIFY(window.findChild<QLabel *>("replayCaption")->isVisible());
+    QCOMPARE(label(window, "service3"), QStringLiteral("기록 주의"));
+    for (const char *name : {"service0", "replayCaption", "service1", "service2", "service3"}) {
+        const auto *status = window.findChild<QLabel *>(name);
+        QVERIFY(status->fontMetrics().horizontalAdvance(status->text()) <= status->contentsRect().width());
+    }
     QVERIFY(label(window, "verdict").contains("PASS"));
     QVERIFY(window.findChild<QLabel *>("event4_1")->toolTip().isEmpty());
     QCOMPARE(replacement->bytesAvailable(), 0);
     QVERIFY(window.findChild<QLabel *>("service3")->toolTip().isEmpty());
+}
+
+void TcpDashboardCheck::verdictAcrossBackendSessions()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.observeTcp("127.0.0.1", server.serverPort());
+    window.show();
+    // Restarting a replay uses a new backend_session with the original run and event IDs.
+    const auto openReplay = [](QTcpSocket *peer, const QString &stream, const QString &session,
+                               const QString &status) {
+        peer->write(packet("hello", 0, {{"protocol", "2.1"}, {"capabilities", QJsonArray{"replay"}},
+            {"backend_session", session}}, stream, "replay") +
+            packet("snapshot", 1, snapshot(100, "fresh", "same-run", status), stream, "replay"));
+    };
+    const auto event = verdictEvent("same-event", "same-run");
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    openReplay(peer, "stream-1", "session-A", "RUNNING");
+    peer->write(packet("event", 2, event, "stream-1", "replay"));
+    QTRY_VERIFY(label(window, "latency").contains("0 ms"));
+    window.resize(1000, 600);
+    window.findChild<QPushButton *>("moreEvents")->click();
+    QPointer<QDialog> history = window.findChild<QDialog *>("eventHistoryDialog");
+    QVERIFY(history && history->isVisible());
+    peer->disconnectFromHost();
+
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 3000);
+    peer = server.nextPendingConnection();
+    openReplay(peer, "stream-2", "session-A", "PASS");
+    QTRY_COMPARE(label(window, "metric0"), QString("100"));
+    QVERIFY(label(window, "latency").contains("0 ms"));
+    QVERIFY(history && history->isVisible());
+    peer->disconnectFromHost();
+
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 3000);
+    peer = server.nextPendingConnection();
+    openReplay(peer, "stream-3", "session-B", "RUNNING");
+    QTRY_COMPARE(label(window, "metric0"), QString("100"));
+    QVERIFY(!history || !history->isVisible());
+    QCOMPARE(label(window, "verdict"), QStringLiteral("시험 진행 중"));
+    QVERIFY(!label(window, "latency").contains("0 ms"));
+    QVERIFY(window.findChild<QLabel *>("event0_2")->toolTip().isEmpty());
+    peer->write(packet("event", 2, event, "stream-3", "replay") +
+                packet("event", 3, event, "stream-3", "replay"));
+    QTRY_VERIFY(label(window, "verdict").contains("PASS"));
+    QVERIFY(label(window, "latency").contains("0 ms"));
+    QVERIFY(window.findChild<QLabel *>("event1_2")->toolTip().isEmpty());
 }
 
 void TcpDashboardCheck::independentlyReportedFaultAndEstop()
@@ -392,7 +452,7 @@ void TcpDashboardCheck::armCommandAndBackendState()
     QVERIFY(!arm->isEnabled());
     peer->write(packet("snapshot", 6, controlSnapshot("TEST", "TEST_ARMED")));
     QTRY_VERIFY(label(window, "motorState").contains("TEST_ARMED"));
-    QCOMPARE(label(window, "testFlow"), QStringLiteral("Basys3 현장 시작 대기"));
+    QCOMPARE(label(window, "testFlow"), QStringLiteral("목업 시험 준비 완료"));
     peer->write(packet("snapshot", 7, controlSnapshot("TEST", "TEST_ACTIVE")));
     QTRY_COMPARE(label(window, "testFlow"), QStringLiteral("시험 진행 중"));
     peer->write(packet("snapshot", 8, snapshot(0, "fresh", "run-1", "RUNNING")) +
@@ -401,6 +461,128 @@ void TcpDashboardCheck::armCommandAndBackendState()
     QVERIFY(label(window, "motorState").contains("FAULT"));
     wire.read(peer);
     QCOMPARE(wire.requests.size(), 1);
+}
+
+void TcpDashboardCheck::fpgaBatchProgress()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.resize(1000, 600);
+    window.observeTcp("127.0.0.1", server.serverPort(), TcpObserver::Profile::PowerOffTest);
+    window.show();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    auto *flow = window.findChild<QLabel *>("testFlow");
+    const auto live = [](const QString &type, int seq, const QJsonObject &data) {
+        return packet(type, seq, data, "first", "live");
+    };
+    const auto run = [](const QString &motor, const QString &id, int scenario, const QString &status) {
+        auto data = controlSnapshot("TEST", motor);
+        data.insert("test", QJsonObject{{"run_id", id}, {"scenario_id", scenario}, {"status", status}});
+        return data;
+    };
+    const auto result = [](const QString &id, int scenario, const QString &status) {
+        auto data = verdictEvent(id, id, status);
+        auto context = data.value("context").toObject();
+        context.insert("scenario_id", scenario);
+        data.insert("context", context);
+        return data;
+    };
+
+    auto withoutFpga = controlSnapshot();
+    auto services = withoutFpga.value("services").toObject();
+    services.insert("fpga", "OFFLINE");
+    withoutFpga.insert("services", services);
+    peer->write(hello("first", "live", {"diagnostics", "can_control"}) + live("snapshot", 1, withoutFpga));
+    QTRY_COMPARE(flow->text(), QStringLiteral("FPGA UART 연결 확인"));
+    QCOMPARE(flow->property("tone").toString(), QString("attention"));
+
+    peer->write(live("service", 2, {{"name", "fpga"}, {"status", "DEGRADED"}, {"reason", "STATUS_TIMEOUT"}}));
+    QTRY_COMPARE(flow->text(), QStringLiteral("FPGA UART 상태 확인"));
+    peer->write(live("snapshot", 3, controlSnapshot()));
+    QTRY_COMPARE(flow->text(), QStringLiteral("새 배치는 Basys3 BTNL부터"));
+    QVERIFY(flow->fontMetrics().horizontalAdvance(flow->text()) <= flow->contentsRect().width());
+    peer->write(live("snapshot", 4, controlSnapshot("TEST", "TEST_ARMED")));
+    QTRY_COMPARE(flow->text(), QStringLiteral("새 READY 상승 필요"));
+    QCOMPARE(label(window, "verdict"), QStringLiteral("FPGA 시작 대기"));
+
+    peer->write(live("snapshot", 5, run("TEST_ACTIVE", "normal-run", 1, "RUNNING")) +
+                live("event", 6, result("normal-run", 1, "PASS")));
+    QTRY_VERIFY(label(window, "verdict").contains("PASS"));
+    QVERIFY(label(window, "scenario").endsWith("NORMAL"));
+    peer->write(live("snapshot", 7, run("TEST_ARMED", "normal-run", 1, "PASS")));
+    QTRY_COMPARE(label(window, "scenario"), QStringLiteral("직전 시나리오   NORMAL"));
+    QCOMPARE(flow->text(), QStringLiteral("새 READY 상승 필요"));
+
+    peer->write(live("snapshot", 8, run("TEST_ACTIVE", "no-edge-run", 2, "RUNNING")));
+    QTRY_COMPARE(label(window, "scenario"), QStringLiteral("시나리오   NO_EDGE"));
+    QCOMPARE(label(window, "verdict"), QStringLiteral("시험 진행 중"));
+    peer->write(live("event", 9, result("no-edge-run", 2, "PASS")) +
+                live("snapshot", 10, run("FAULT", "no-edge-run", 2, "PASS")));
+    QTRY_VERIFY(label(window, "motorState").contains("FAULT"));
+    QVERIFY(label(window, "verdict").contains("PASS"));
+
+    peer->write(live("snapshot", 11, run("TEST_ACTIVE", "gap-run", 3, "RUNNING")) +
+                live("event", 12, result("gap-run", 3, "ABORTED")));
+    QTRY_COMPARE(label(window, "verdict"), QStringLiteral("시험 중단"));
+    QCOMPARE(label(window, "scenario"), QStringLiteral("시나리오   GAP_500"));
+    QVERIFY(window.findChild<QLabel *>("event0_2")->toolTip().startsWith("GAP_500 · ABORTED"));
+    QVERIFY(window.findChild<QLabel *>("event1_2")->toolTip().startsWith("NO_EDGE · PASS"));
+    QVERIFY(window.findChild<QLabel *>("event2_2")->toolTip().startsWith("NORMAL · PASS"));
+
+    ControlMessages wire;
+    wire.read(peer);
+    QVERIFY(wire.requests.isEmpty());
+}
+
+void TcpDashboardCheck::liveMeasurementTextFits()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    MainWindow window;
+    window.resize(1000, 600);
+    window.observeTcp("127.0.0.1", server.serverPort());
+    window.show();
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *peer = server.nextPendingConnection();
+    auto data = snapshot(-32767, "fresh", "run-1", "RUNNING", "REAL", "REAL");
+    auto motor = data.value("motor").toObject();
+    auto sample = motor.value("sample").toObject();
+    sample.insert("target_rpm", 32767);
+    sample.insert("current_ma", 32767);
+    sample.insert("bus_mv", 65534);
+    motor.insert("sample", sample);
+    data.insert("motor", motor);
+    peer->write(hello() + packet("snapshot", 1, data));
+
+    QTRY_COMPARE(label(window, "metric0"), QString("-32767"));
+    auto *plot = window.findChild<QWidget *>("rpmPlot");
+    const auto pixels = plot->grab();
+    const QImage graph = pixels.toImage();
+    const qreal scale = pixels.devicePixelRatio();
+    bool hasIsolatedPoint = false;
+    for (int x = graph.width() - qRound(14 * scale); x < graph.width() - qRound(6 * scale); ++x) {
+        for (int y = qRound(48 * scale); y < graph.height() - qRound(36 * scale); ++y) {
+            const QColor pixel(graph.pixelColor(x, y));
+            hasIsolatedPoint |= pixel.green() >= 200 && pixel.blue() >= 165 && pixel.red() <= 110;
+        }
+    }
+    QVERIFY(hasIsolatedPoint);
+    auto *scroll = window.findChild<QScrollArea *>("scrollArea");
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    for (const char *name : {"metric0", "metric1", "metric2", "metric3"}) {
+        const auto *metric = window.findChild<QLabel *>(name);
+        const int width = metric->fontMetrics().horizontalAdvance(metric->text());
+        QVERIFY2(width <= metric->contentsRect().width(),
+                 qPrintable(QStringLiteral("%1 needs %2 px but has %3 px")
+                     .arg(metric->text()).arg(width).arg(metric->contentsRect().width())));
+    }
+    const auto captureDir = qEnvironmentVariable("CAN_DO_LIVE_CAPTURE_DIR");
+    if (!captureDir.isEmpty()) {
+        QVERIFY(QDir().mkpath(captureDir));
+        QVERIFY(window.grab().save(QDir(captureDir).filePath("real-rpm-boundary-1000x600.png")));
+    }
 }
 
 void TcpDashboardCheck::liveControlsFitCompactView()
@@ -440,8 +622,8 @@ void TcpDashboardCheck::liveControlsFitCompactView()
     QCOMPARE(QRect(stop->mapTo(scroll->viewport(), QPoint()), stop->size()), stopRect);
     auto *flow = window.findChild<QLabel *>("testFlow");
     QVERIFY(flow);
-    QCOMPARE(flow->text(), QStringLiteral("Basys3 현장 시작 대기"));
-    QCOMPARE(label(window, "verdict"), QStringLiteral("FPGA 시작 대기"));
+    QCOMPARE(flow->text(), QStringLiteral("목업 시험 준비 완료"));
+    QCOMPARE(label(window, "verdict"), QStringLiteral("시험 준비 확인"));
     QVERIFY(flow->fontMetrics().horizontalAdvance(flow->text()) <= flow->contentsRect().width());
     QVERIFY(command->text().contains("처리 완료"));
     for (const auto size : {QSize(1280, 720), QSize(1440, 900), QSize(1000, 600)}) {
@@ -473,6 +655,10 @@ void TcpDashboardCheck::liveControlsFitCompactView()
     QCOMPARE(wire.requests.at(1).toObject().value("opcode").toString(), QString("STOP"));
 
     dialog->close();
+    const QString eventReason = QStringLiteral("시험 시작 시각과 마지막 응답을 확인합니다. ").repeated(10);
+    peer->write(packet("event", 5, {{"event_id", "long-status"}, {"category", "service"}, {"code", "STATUS"},
+        {"context", QJsonObject{{"reason", eventReason}}}}));
+    QTRY_VERIFY(window.findChild<QLabel *>("event0_2")->toolTip().contains(eventReason));
     QTimer::singleShot(50, &window, [&] {
         if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
             blockedByDialog = true;
@@ -484,6 +670,15 @@ void TcpDashboardCheck::liveControlsFitCompactView()
     auto *history = window.findChild<QDialog *>("eventHistoryDialog");
     QVERIFY(history && history->isVisible() && !history->isModal());
     QVERIFY(!history->frameGeometry().intersects(stopOnScreen));
+    auto *table = history->findChild<QTableWidget *>("eventHistory");
+    QVERIFY(table && table->rowCount() > 0);
+    QCoreApplication::processEvents();
+    const int initialRowHeight = table->rowHeight(0);
+    QVERIFY(initialRowHeight > table->fontMetrics().height());
+    history->resize(460, 320);
+    QTRY_VERIFY(table->rowHeight(0) > initialRowHeight);
+    history->resize(560, 320);
+    QTRY_COMPARE(table->rowHeight(0), initialRowHeight);
 }
 
 void TcpDashboardCheck::invalidRpmDoesNotStart()

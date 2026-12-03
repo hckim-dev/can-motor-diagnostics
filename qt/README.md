@@ -63,4 +63,8 @@ Jetson에서 `backend.tcp_mock --control`을 시험망 주소의 5000번 포트�
 
 시험 준비 버튼을 누르면 `ARM_TEST` 처리 완료와 목업 MCU의 `TEST_ARMED` 상태가 각각 표시됩니다. 화면에서 `목업` 표기를 확인합니다. 상태만 보려면 `--profile observe`를 사용합니다.
 
-5단계 실물 통합은 Jetson에서 실제 CAN·FPGA UART를 읽는 통합 모니터의 `source=live`를 사용합니다. 대표 시험의 장치 원본 기록, Jetson 판정, Windows Qt 표시를 같은 회차로 대조합니다. [Backend 실물 확인 절차](../backend/README.md#jetson-실물-연결-확인)
+## FPGA 배치 시험 확인
+
+현재 보드의 수동 배치에서는 Basys3의 `SW14`를 OFF에 두고 `BTNL`로 새 배치를 요청한 뒤, Qt에서 **시험 준비**를 눌러 새 READY 상승을 만듭니다. 이미 READY가 HIGH라면 정지 후 다시 시험 준비를 요청합니다. 배치가 진행 중이면 회차 사이에 Qt에서 정지, 필요 시 고장 해제, 새 시험 준비를 순서대로 진행합니다. Basys3의 배치 중단 입력은 `BTNR`입니다. [FPGA 보드 조작과 연결](../fpga/README.md#보드-조작과-연결)
+
+Jetson 통합 모니터의 `source=live`에서 FPGA 입력·MCU 응답·Jetson 판정·Windows Qt 표시를 같은 회차로 대조합니다. Qt는 서버가 보고한 시나리오를 `NORMAL`, `NO_EDGE`, `GAP_500`로 표시합니다. [Backend 실물 확인 절차](../backend/README.md#jetson-실물-연결-확인)
