@@ -31,7 +31,9 @@ backend는 `COMMAND_RESULT`(`0x110`)의 `request_epoch`와 `cmd_seq`를 보낸 �
 
 `TEST_READY`는 시험 시작 준비 상태를 나타냅니다. 시험 실행 판정은 별도로 CAN의 `TEST_ACTIVE`와 FPGA의 `BASELINE_START`부터 `END`까지의 증거를 연결합니다. 기본 시험은 `NORMAL`, `NO_EDGE`, `GAP_500`입니다. 시간 판정은 FPGA가 같은 시계에서 관측한 주입과 진단 응답을 사용합니다.
 
-변경 요구사항은 backend의 UART 명령으로 자동 시험 배치를 시작하고 NORMAL → NO_EDGE → GAP_500을 순서대로 진행하는 것입니다. 각 시험은 별도 run_seq를 사용하며, backend가 회차 사이에 STM32 STOP·필요 시 RESET·ARM_TEST를 처리합니다. FPGA는 이전 회차 종료 뒤 READY LOW와 새 상승을 확인합니다. 기존 22바이트 이벤트는 FPGA 송신 규격이며, backend 송신 명령의 프레임·응답·중복 및 재연결 정책은 팀 협의 후 확정합니다.
+현재 Basys3는 보드 버튼으로 NORMAL → NO_EDGE → GAP_500 배치를 시작·중단하고 기존 22바이트 UART 이벤트를 송신합니다. 각 시험은 별도 `run_seq`를 사용하며, FPGA는 회차 종료 뒤 READY LOW와 새 상승을 확인합니다. [보드 조작과 검증](../fpga/README.md#보드-조작과-연결)
+
+향후 자동 배치에서는 backend가 UART로 시작·중단을 요청하고, 회차 사이에 STM32 STOP·필요 시 RESET·ARM_TEST를 처리합니다. 명령 프레임·응답·중복 처리와 재연결 정책은 팀 협의 후 확정합니다.
 
 ### 통합 전에 확정할 항목
 

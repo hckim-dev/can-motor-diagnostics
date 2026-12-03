@@ -1,12 +1,22 @@
 # CAN DO
 
-CAN DO는 6V 모터 제어보드가 엔코더 피드백 유실을 감지하고 보고하는지 검증하는 팀 프로젝트입니다. Qt에서 운전과 시험 준비를 요청하고, FPGA에서 재현한 시험 신호에 대한 STM32의 응답을 Jetson에서 판정합니다.
+CAN DO는 6V 모터 제어보드가 엔코더 피드백 유실을 감지하고 보고하는지 검증하는 팀 프로젝트입니다. Qt에서 운전과 시험 준비를 요청하고, FPGA에서 재현한 시험 신호에 대한 STM32의 응답을 Jetson에서 판정하도록 설계했습니다.
 
 ```text
 PC Qt ↔ TCP ↔ Jetson backend ↔ CAN ↔ 모터 STM32
 Basys3 → USB-UART → Jetson backend
 Basys3 → 시험 A/B → MUX → 모터 STM32
 모터 STM32 → TEST_READY / DIAG_FAULT → Basys3
+```
+
+## 장비 없이 확인
+
+Qt와 Jetson은 모의 입력으로 검증했고, FPGA가 시뮬레이션에서 송신한 프레임의 Jetson 수신을 확인했습니다. 저장소의 STM32 펌웨어는 CAN 내부 루프백 단계이며, Jetson·STM32·FPGA 실물 연동은 남아 있습니다.
+
+Linux 또는 WSL의 저장소 루트에서 Python 3.10 이상으로 Backend 회귀 테스트를 실행할 수 있습니다.
+
+```bash
+python3 -X dev -W error -m unittest discover -s tests -p 'check_*.py'
 ```
 
 ## 작업 영역
