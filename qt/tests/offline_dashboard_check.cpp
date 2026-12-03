@@ -1,4 +1,4 @@
-#include "../mainwindow.h"
+﻿#include "../mainwindow.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -16,8 +16,7 @@
 #include <QTextEdit>
 #include <QTimer>
 
-class OfflineDashboardCheck : public QObject
-{
+class OfflineDashboardCheck : public QObject {
     Q_OBJECT
 
 private slots:
@@ -30,21 +29,19 @@ void OfflineDashboardCheck::statesAndDimensions()
 {
     MainWindow window;
     window.show();
-    auto *dashboard = window.findChild<QWidget *>("dashboard");
-    auto *result = window.findChild<QWidget *>("result");
-    auto *events = window.findChild<QWidget *>("events");
-    auto *selector = window.findChild<QComboBox *>("sceneSelector");
-    auto *reason = window.findChild<QTextEdit *>("reason");
-    auto *motor = window.findChild<QLabel *>("motorState");
-    auto *verdict = window.findChild<QLabel *>("verdict");
-    auto *scenario = window.findChild<QLabel *>("scenario");
-    auto *latency = window.findChild<QLabel *>("latency");
-    const QList<QPushButton *> buttons{
-        window.findChild<QPushButton *>("primary"), window.findChild<QPushButton *>("stop"),
-        window.findChild<QPushButton *>("reset")
-    };
-    QVERIFY(dashboard && result && events && selector && reason && motor &&
-            verdict && scenario && latency && buttons[0] && buttons[1] && buttons[2]);
+    auto* dashboard = window.findChild<QWidget*>("dashboard");
+    auto* result = window.findChild<QWidget*>("result");
+    auto* events = window.findChild<QWidget*>("events");
+    auto* selector = window.findChild<QComboBox*>("sceneSelector");
+    auto* reason = window.findChild<QTextEdit*>("reason");
+    auto* motor = window.findChild<QLabel*>("motorState");
+    auto* verdict = window.findChild<QLabel*>("verdict");
+    auto* scenario = window.findChild<QLabel*>("scenario");
+    auto* latency = window.findChild<QLabel*>("latency");
+    const QList<QPushButton*> buttons { window.findChild<QPushButton*>("primary"),
+        window.findChild<QPushButton*>("stop"),
+        window.findChild<QPushButton*>("reset") };
+    QVERIFY(dashboard && result && events && selector && reason && motor && verdict && scenario && latency && buttons[0] && buttons[1] && buttons[2]);
 
     QFile fixture(":/offline/UI_samples.json");
     QVERIFY(fixture.open(QIODevice::ReadOnly));
@@ -56,7 +53,7 @@ void OfflineDashboardCheck::statesAndDimensions()
     if (!captureDir.isEmpty())
         QVERIFY(QDir().mkpath(captureDir));
 
-    const QList<QSize> sizes{QSize(1440, 900), QSize(1280, 720), QSize(1280, 879), QSize(1280, 880)};
+    const QList<QSize> sizes { QSize(1440, 900), QSize(1280, 720), QSize(1280, 879), QSize(1280, 880) };
     for (const QSize size : sizes) {
         window.resize(size);
         QCoreApplication::processEvents();
@@ -77,9 +74,11 @@ void OfflineDashboardCheck::statesAndDimensions()
             QVERIFY(verdict->text().contains(sample.value("title").toString()));
             QVERIFY(scenario->text().endsWith(sample.value("scenario_id").toString(QStringLiteral("—"))));
             const auto ms = sample.value("latency_ms");
-            QVERIFY(latency->text().contains(ms.isNull() ? QStringLiteral("—") : QString::number(ms.toInt())));
-            const auto estop = window.findChild<QLabel *>("estop")->text();
-            QVERIFY(estop.endsWith(sample.value("estop_active").isNull() ? QStringLiteral("미확인") : QStringLiteral("해제")));
+            QVERIFY(
+                latency->text().contains(ms.isNull() ? QStringLiteral("—") : QString::number(ms.toInt())));
+            const auto estop = window.findChild<QLabel*>("estop")->text();
+            QVERIFY(estop.endsWith(sample.value("estop_active").isNull() ? QStringLiteral("미확인")
+                                                                         : QStringLiteral("해제")));
 
             const auto buttonStates = sample.value("buttons").toArray();
             for (qsizetype button = 0; button < buttons.size(); ++button) {
@@ -90,22 +89,24 @@ void OfflineDashboardCheck::statesAndDimensions()
             }
             QCOMPARE(buttons.at(1)->mapTo(dashboard, QPoint()).y(), 240);
 
-            const QList<QByteArray> metricKeys{"current_rpm", "target_rpm", "current_ma", "bus_v"};
+            const QList<QByteArray> metricKeys { "current_rpm", "target_rpm", "current_ma", "bus_v" };
             for (qsizetype field = 0; field < metricKeys.size(); ++field) {
                 const auto value = sample.value(QLatin1String(metricKeys.at(field)));
-                const QString expected = value.isNull() ? QStringLiteral("—")
+                const QString expected = value.isNull()
+                    ? QStringLiteral("—")
                     : QString::number(value.toDouble(), 'f', field == 3 ? 1 : 0);
-                const auto *metric = window.findChild<QLabel *>(QStringLiteral("metric%1").arg(field));
+                const auto* metric = window.findChild<QLabel*>(QStringLiteral("metric%1").arg(field));
                 QCOMPARE(metric->text(), expected);
             }
 
-            for (auto *widget : dashboard->findChildren<QLabel *>()) {
+            for (auto* widget : dashboard->findChildren<QLabel*>()) {
                 if (!widget->isVisible() || widget->text().isEmpty() || widget->wordWrap())
                     continue;
                 const int renderedWidth = widget->fontMetrics().horizontalAdvance(widget->text());
                 QVERIFY2(renderedWidth <= widget->contentsRect().width(),
-                         qPrintable(QString::fromUtf8(context) + ": " + widget->text()));
-                QVERIFY2(widget->fontMetrics().height() <= widget->contentsRect().height(), context.constData());
+                    qPrintable(QString::fromUtf8(context) + ": " + widget->text()));
+                QVERIFY2(widget->fontMetrics().height() <= widget->contentsRect().height(),
+                    context.constData());
                 for (const QChar character : widget->text()) {
                     if (character.unicode() >= 0xac00 && character.unicode() <= 0xd7a3)
                         QVERIFY2(widget->fontMetrics().inFont(character), qPrintable(widget->text()));
@@ -121,8 +122,8 @@ void OfflineDashboardCheck::statesAndDimensions()
             }
         }
     }
-    qInfo("Checked 52 state/size cases; scale=%g; font=%s",
-          dashboard->devicePixelRatioF(), qPrintable(dashboard->font().family()));
+    qInfo("Checked 52 state/size cases; scale=%g; font=%s", dashboard->devicePixelRatioF(),
+        qPrintable(dashboard->font().family()));
 }
 
 void OfflineDashboardCheck::localRequestsAndKeyboard()
@@ -131,17 +132,17 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     window.resize(1000, 600);
     window.show();
     window.activateWindow();
-    auto *selector = window.findChild<QComboBox *>("sceneSelector");
-    auto *primary = window.findChild<QPushButton *>("primary");
-    auto *stop = window.findChild<QPushButton *>("stop");
-    auto *reset = window.findChild<QPushButton *>("reset");
-    auto *rpm = window.findChild<QSpinBox *>("rpmInput");
-    auto *focusRing = window.findChild<QWidget *>("focusRing");
-    auto *command = window.findChild<QLabel *>("command");
-    auto *motor = window.findChild<QLabel *>("motorState");
-    auto *target = window.findChild<QLabel *>("metric1");
-    auto *scroll = window.findChild<QScrollArea *>("scrollArea");
-    auto *reason = window.findChild<QTextEdit *>("reason");
+    auto* selector = window.findChild<QComboBox*>("sceneSelector");
+    auto* primary = window.findChild<QPushButton*>("primary");
+    auto* stop = window.findChild<QPushButton*>("stop");
+    auto* reset = window.findChild<QPushButton*>("reset");
+    auto* rpm = window.findChild<QSpinBox*>("rpmInput");
+    auto* focusRing = window.findChild<QWidget*>("focusRing");
+    auto* command = window.findChild<QLabel*>("command");
+    auto* motor = window.findChild<QLabel*>("motorState");
+    auto* target = window.findChild<QLabel*>("metric1");
+    auto* scroll = window.findChild<QScrollArea*>("scrollArea");
+    auto* reason = window.findChild<QTextEdit*>("reason");
     QVERIFY(selector && primary && stop && reset && rpm && focusRing && command && motor && target && scroll && reason);
 
     selector->setCurrentIndex(1);
@@ -162,10 +163,10 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     QVERIFY(command->text().contains(QStringLiteral("정지 요청")));
     QVERIFY(!stop->isEnabled());
 
-    for (const int index : {9, 10, 11}) {
+    for (const int index : { 9, 10, 11 }) {
         selector->setCurrentIndex(index);
         const QString initial = command->text();
-        for (auto *button : {primary, stop, reset}) {
+        for (auto* button : { primary, stop, reset }) {
             QVERIFY(!button->isEnabled());
             button->click();
         }
@@ -173,7 +174,7 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     }
 
     selector->setCurrentIndex(9);
-    const auto history = window.findChild<QWidget *>("rpmPlot")->grab().toImage();
+    const auto history = window.findChild<QWidget*>("rpmPlot")->grab().toImage();
     const auto hasMeasuredTrace = [&history](int startX, int endX) {
         for (int y = history.height() / 5; y < history.height() * 4 / 5; ++y) {
             for (int x = startX; x < endX; ++x) {
@@ -192,7 +193,7 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     spinStyle.initFrom(rpm);
     spinStyle.stepEnabled = QAbstractSpinBox::StepUpEnabled | QAbstractSpinBox::StepDownEnabled;
     const int initialRpm = rpm->value();
-    for (auto part : {QStyle::SC_SpinBoxUp, QStyle::SC_SpinBoxDown}) {
+    for (auto part : { QStyle::SC_SpinBoxUp, QStyle::SC_SpinBoxDown }) {
         const QRect hit = rpm->style()->subControlRect(QStyle::CC_SpinBox, &spinStyle, part, rpm);
         QVERIFY(!hit.isEmpty());
         QTest::mouseClick(rpm, Qt::LeftButton, Qt::NoModifier, hit.center());
@@ -209,11 +210,11 @@ void OfflineDashboardCheck::localRequestsAndKeyboard()
     QTRY_VERIFY(reason->verticalScrollBar()->maximum() > 0);
     reason->verticalScrollBar()->setValue(reason->verticalScrollBar()->maximum());
     QVERIFY(reason->verticalScrollBar()->value() > 0);
-    QCOMPARE(stop->mapTo(window.findChild<QWidget *>("dashboard"), QPoint()).y(), 240);
+    QCOMPARE(stop->mapTo(window.findChild<QWidget*>("dashboard"), QPoint()).y(), 240);
     selector->setCurrentIndex(4);
     QCOMPARE(reason->verticalScrollBar()->value(), 0);
     QVERIFY(motor->text().contains(QStringLiteral("FAULT")));
-    QVERIFY(window.findChild<QLabel *>("verdict")->text().contains(QStringLiteral("PASS")));
+    QVERIFY(window.findChild<QLabel*>("verdict")->text().contains(QStringLiteral("PASS")));
 }
 
 void OfflineDashboardCheck::longTextAndHistory()
@@ -222,13 +223,13 @@ void OfflineDashboardCheck::longTextAndHistory()
     window.resize(1280, 880);
     window.show();
     QCoreApplication::processEvents();
-    auto *selector = window.findChild<QComboBox *>("sceneSelector");
-    auto *command = window.findChild<QLabel *>("command");
-    auto *details = window.findChild<QPushButton *>("commandDetails");
-    auto *eventMessage = window.findChild<QLabel *>("event0_2");
-    auto *eventButton = window.findChild<QPushButton *>("fullEvents");
-    auto *stop = window.findChild<QPushButton *>("stop");
-    auto *dashboard = window.findChild<QWidget *>("dashboard");
+    auto* selector = window.findChild<QComboBox*>("sceneSelector");
+    auto* command = window.findChild<QLabel*>("command");
+    auto* details = window.findChild<QPushButton*>("commandDetails");
+    auto* eventMessage = window.findChild<QLabel*>("event0_2");
+    auto* eventButton = window.findChild<QPushButton*>("fullEvents");
+    auto* stop = window.findChild<QPushButton*>("stop");
+    auto* dashboard = window.findChild<QWidget*>("dashboard");
     QVERIFY(selector && command && details && eventMessage && eventButton && stop && dashboard);
 
     selector->setCurrentIndex(4);
@@ -247,8 +248,8 @@ void OfflineDashboardCheck::longTextAndHistory()
 
     QString openedCommand;
     QTimer::singleShot(0, &window, [&] {
-        for (auto *dialog : window.findChildren<QDialog *>()) {
-            if (auto *text = dialog->findChild<QTextEdit *>("commandFullText"))
+        for (auto* dialog : window.findChildren<QDialog*>()) {
+            if (auto* text = dialog->findChild<QTextEdit*>("commandFullText"))
                 openedCommand = text->toPlainText();
             dialog->accept();
         }
@@ -261,27 +262,27 @@ void OfflineDashboardCheck::longTextAndHistory()
     int rowCount = 0;
     bool metadataFits = true;
     QTimer::singleShot(0, &window, [&] {
-        for (auto *dialog : window.findChildren<QDialog *>()) {
-            if (auto *table = dialog->findChild<QTableWidget *>("eventHistory")) {
+        for (auto* dialog : window.findChildren<QDialog*>()) {
+            if (auto* table = dialog->findChild<QTableWidget*>("eventHistory")) {
                 for (int index = 0; index < table->columnCount(); ++index)
                     headers.append(table->horizontalHeaderItem(index)->text());
                 rowCount = table->rowCount();
                 const int textMargin = table->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, table) + 1;
                 for (int row = 0; row < rowCount; ++row) {
-                    for (int column : {0, 1}) {
-                        const auto *item = table->item(row, column);
+                    for (int column : { 0, 1 }) {
+                        const auto* item = table->item(row, column);
                         const int textWidth = table->fontMetrics().horizontalAdvance(item->text());
                         metadataFits &= table->visualItemRect(item).width() >= textWidth + 2 * textMargin;
                     }
                 }
-                if (const auto *item = table->item(0, 2))
+                if (const auto* item = table->item(0, 2))
                     firstEvent = item->text();
             }
             dialog->accept();
         }
     });
     eventButton->click();
-    QCOMPARE(headers, (QStringList{QStringLiteral("시각"), QStringLiteral("분류"), QStringLiteral("내용")}));
+    QCOMPARE(headers, (QStringList { QStringLiteral("시각"), QStringLiteral("분류"), QStringLiteral("내용") }));
     QCOMPARE(rowCount, 2);
     QVERIFY2(metadataFits, "Event time and category must fit inside their cells");
     QCOMPARE(firstEvent, shortEvent);

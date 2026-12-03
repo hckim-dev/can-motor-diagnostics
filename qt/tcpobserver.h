@@ -1,4 +1,4 @@
-#ifndef TCPOBSERVER_H
+﻿#ifndef TCPOBSERVER_H
 #define TCPOBSERVER_H
 
 #include <QElapsedTimer>
@@ -7,20 +7,30 @@
 #include <QTcpSocket>
 #include <QTimer>
 
-class TcpObserver : public QObject
-{
+class TcpObserver : public QObject {
     Q_OBJECT
 
 public:
-    enum class State { Connecting, Waiting, Fresh, Stale, Disconnected };
+    enum class State { Connecting,
+        Waiting,
+        Fresh,
+        Stale,
+        Disconnected };
 
-    enum class Profile { Observe, ArmMock, VirtualCan, PowerOffTest };
-    enum class Command { ArmTest, StartReal, Stop, Reset };
+    enum class Profile { Observe,
+        ArmMock,
+        VirtualCan,
+        PowerOffTest };
+    enum class Command { ArmTest,
+        StartReal,
+        Stop,
+        Reset };
     static constexpr int maxTargetRpm = 32767;
 
-    TcpObserver(const QString &host, quint16 port, QObject *parent = nullptr,
-                Profile profile = Profile::Observe);
+    TcpObserver(const QString& host, quint16 port, QObject* parent = nullptr,
+        Profile profile = Profile::Observe);
     ~TcpObserver() override;
+
     void start();
     State state() const { return connectionState; }
     QString source() const { return streamSource; }
@@ -35,18 +45,18 @@ signals:
     void backendSessionChanged();
     void statusChanged();
     void commandChanged();
-    void packetReceived(const QString &type, const QJsonObject &data, qint64 monoMs);
+    void packetReceived(const QString& type, const QJsonObject& data, qint64 monoMs);
 
 private:
     void connectToServer();
     void setState(State state);
-    void loseConnection(const QString &reason);
+    void loseConnection(const QString& reason);
     void readAvailable();
-    bool acceptLine(const QByteArray &line);
+    bool acceptLine(const QByteArray& line);
     bool snapshotIsCurrent() const;
     void startHeartbeat();
-    bool sendControl(const QString &type, QJsonObject data = {});
-    void finishCommand(const QString &id, const QString &status, const QString &reason);
+    bool sendControl(const QString& type, QJsonObject data = { });
+    void finishCommand(const QString& id, const QString& status, const QString& reason);
 
     Profile selectedProfile;
     bool controlAllowed = false;
@@ -75,4 +85,4 @@ private:
     int retryMs = 1000;
 };
 
-#endif
+#endif // TCPOBSERVER_H

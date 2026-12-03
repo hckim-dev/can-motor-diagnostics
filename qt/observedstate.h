@@ -1,4 +1,4 @@
-#ifndef OBSERVEDSTATE_H
+﻿#ifndef OBSERVEDSTATE_H
 #define OBSERVEDSTATE_H
 
 #include <QElapsedTimer>
@@ -6,16 +6,16 @@
 #include <QJsonObject>
 #include <QSet>
 
-class ObservedState
-{
+class ObservedState {
 public:
     void clearStream();
     void expireSnapshot();
-    bool receive(const QString &type, const QJsonObject &data, qint64 monoMs);
+    bool receive(const QString& type, const QJsonObject& data, qint64 monoMs);
     QJsonObject dashboard() const;
 
 private:
-    void updateGraph(const QJsonObject &values);
+    void updateGraph(const QJsonObject& values);
+
     QJsonObject snapshot;
     QJsonObject services;
     QJsonObject serviceDetails;
@@ -23,11 +23,12 @@ private:
     QJsonValue motorMode;
     QSet<QString> seenEvents;
     QJsonArray events;
+
     QJsonArray graph;
     QElapsedTimer graphClock;
     qint64 graphSlot = -1;
     QString graphSource;
-    bool graphMissing[2]{};
+    bool graphMissing[2] { };
 };
 
-#endif
+#endif // OBSERVEDSTATE_H

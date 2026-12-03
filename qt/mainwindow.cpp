@@ -1,4 +1,4 @@
-#include "mainwindow.h"
+﻿#include "mainwindow.h"
 #include "rpmplot.h"
 #include "ui_mainwindow.h"
 
@@ -9,8 +9,8 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QGridLayout>
-#include <QHash>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QItemDelegate>
 #include <QJsonDocument>
@@ -29,15 +29,17 @@
 #include <algorithm>
 
 namespace {
+constexpr int primaryButton = 0;
 constexpr int stopButton = 1;
+constexpr int resetButton = 2;
 constexpr int expandedEventsAt = 880;
 constexpr int liveDashboardMinWidth = 960;
-const QString missing = QStringLiteral("—");
+const QString missingValue = QStringLiteral("—");
 
-class FocusRing : public QWidget
-{
+class FocusRing : public QWidget {
 public:
-    explicit FocusRing(QWidget *parent) : QWidget(parent)
+    explicit FocusRing(QWidget* parent)
+        : QWidget(parent)
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_TranslucentBackground);
@@ -46,7 +48,7 @@ public:
     }
 
 protected:
-    void paintEvent(QPaintEvent *) override
+    void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
@@ -58,10 +60,10 @@ protected:
     }
 };
 
-QLabel *label(QWidget *parent, const QString &name = {}, const QString &text = {},
-              const char *role = "", const char *tone = "")
+QLabel* makeLabel(QWidget* parent, const QString& name = { }, const QString& text = { }, const char* role = "",
+    const char* tone = "")
 {
-    auto *widget = new QLabel(text, parent);
+    auto* widget = new QLabel(text, parent);
     widget->setObjectName(name);
     widget->setTextFormat(Qt::PlainText);
     widget->setProperty("role", QString::fromLatin1(role));
@@ -69,7 +71,7 @@ QLabel *label(QWidget *parent, const QString &name = {}, const QString &text = {
     return widget;
 }
 
-void setTone(QLabel *widget, const char *tone)
+void setTone(QLabel* widget, const char* tone)
 {
     const auto name = QString::fromLatin1(tone);
     if (widget->property("tone") == name)
@@ -80,24 +82,24 @@ void setTone(QLabel *widget, const char *tone)
     widget->update();
 }
 
-void setPreviewText(QLabel *widget, const QString &text)
+void setPreviewText(QLabel* widget, const QString& text)
 {
     widget->setAccessibleName(text);
     widget->setToolTip(text);
 }
 
-void refreshPreviewText(QLabel *widget)
+void refreshPreviewText(QLabel* widget)
 {
-    widget->setText(widget->fontMetrics().elidedText(widget->toolTip(), Qt::ElideRight,
-                                                   widget->contentsRect().width()));
+    widget->setText(
+        widget->fontMetrics().elidedText(widget->toolTip(), Qt::ElideRight, widget->contentsRect().width()));
 }
 
-QString numberText(const QJsonValue &value, int precision = 0)
+QString numberText(const QJsonValue& value, int precision = 0)
 {
-    return value.isDouble() ? QString::number(value.toDouble(), 'f', precision) : missing;
+    return value.isDouble() ? QString::number(value.toDouble(), 'f', precision) : missingValue;
 }
 
-QByteArray readResource(const QString &path)
+QByteArray readResource(const QString& path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -106,7 +108,7 @@ QByteArray readResource(const QString &path)
 }
 } // namespace
 
-MainWindow::MainWindow(QWidget *parent)
+MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
@@ -118,8 +120,8 @@ MainWindow::MainWindow(QWidget *parent)
 
     QFont dashboardFont = QApplication::font();
     const QStringList families = QFontDatabase::families();
-    for (const auto &family : {QStringLiteral("Malgun Gothic"), QStringLiteral("맑은 고딕"),
-                               QStringLiteral("Noto Sans CJK KR")}) {
+    for (const auto& family :
+        { QStringLiteral("Malgun Gothic"), QStringLiteral("맑은 고딕"), QStringLiteral("Noto Sans CJK KR") }) {
         if (families.contains(family, Qt::CaseInsensitive)) {
             dashboardFont.setFamily(family);
             break;
@@ -128,7 +130,7 @@ MainWindow::MainWindow(QWidget *parent)
     dashboardFont.setPixelSize(14);
     setFont(dashboardFont);
 
-    for (auto *card : {ui->header, ui->metrics, ui->graph, ui->controls, ui->result, ui->events}) {
+    for (auto* card : { ui->header, ui->metrics, ui->graph, ui->controls, ui->result, ui->events }) {
         card->setProperty("card", true);
         card->setAttribute(Qt::WA_LayoutOnEntireRect);
     }
@@ -142,8 +144,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     focusRing = new FocusRing(ui->dashboard);
     connect(qApp, &QApplication::focusChanged, this, &MainWindow::updateFocusRing);
-    connect(ui->scrollArea->horizontalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::updateFocusRing);
-    connect(ui->scrollArea->verticalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::updateFocusRing);
+    connect(ui->scrollArea->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+        &MainWindow::updateFocusRing);
+    connect(ui->scrollArea->verticalScrollBar(), &QScrollBar::valueChanged, this,
+        &MainWindow::updateFocusRing);
     ui->dashboard->installEventFilter(this);
     ui->scrollArea->viewport()->installEventFilter(this);
     connect(selector, &QComboBox::currentIndexChanged, this, &MainWindow::selectSample);
@@ -161,8 +165,8 @@ MainWindow::~MainWindow()
     ui->dashboard->removeEventFilter(this);
     ui->scrollArea->viewport()->removeEventFilter(this);
     command->removeEventFilter(this);
-    for (const auto &row : eventLabels)
-        for (auto *cell : row)
+    for (const auto& row : eventLabels)
+        for (auto* cell : row)
             cell->removeEventFilter(this);
     delete ui;
 }
@@ -170,31 +174,31 @@ MainWindow::~MainWindow()
 void MainWindow::buildHeader()
 {
     static const QHash<QString, QString> sceneNames = {
-        {"01_real", tr("가상 모터 운전")}, {"02_ready", tr("시험 준비 전")},
-        {"03_armed", tr("FPGA 시작 대기")}, {"04_active", tr("시험 진행 중")},
-        {"05_pass", tr("피드백 유실 · 통과")}, {"06_fail", tr("응답 지연 · 실패")},
-        {"07_inconclusive", tr("시간 근거 누락")}, {"08_aborted", tr("시험 중단")},
-        {"09_stale", tr("MCU 수신 만료")}, {"10_lost", tr("Jetson 연결 끊김")},
-        {"11_replay", tr("시험 기록 재생")}, {"12_reconnected", tr("첫 상태 수신 대기")},
-        {"13_real_ready", tr("가상 모터 운전 전")}
+        { "01_real", tr("가상 모터 운전") }, { "02_ready", tr("시험 준비 전") },
+        { "03_armed", tr("FPGA 시작 대기") }, { "04_active", tr("시험 진행 중") },
+        { "05_pass", tr("피드백 유실 · 통과") }, { "06_fail", tr("응답 지연 · 실패") },
+        { "07_inconclusive", tr("시간 근거 누락") }, { "08_aborted", tr("시험 중단") },
+        { "09_stale", tr("MCU 수신 만료") }, { "10_lost", tr("Jetson 연결 끊김") },
+        { "11_replay", tr("시험 기록 재생") }, { "12_reconnected", tr("첫 상태 수신 대기") },
+        { "13_real_ready", tr("가상 모터 운전 전") }
     };
     ui->header->setFixedHeight(64);
-    auto *layout = new QHBoxLayout(ui->header);
+    auto* layout = new QHBoxLayout(ui->header);
     layout->setContentsMargins(16, 0, 16, 0);
     layout->setSpacing(0);
-    brandLabel = label(ui->header, {}, QStringLiteral("CAN DO"), "brand");
+    brandLabel = makeLabel(ui->header, { }, QStringLiteral("CAN DO"), "brand");
     brandLabel->setFixedWidth(114);
     layout->addWidget(brandLabel);
-    replayCaption = label(ui->header, QStringLiteral("replayCaption"), tr("재생 당시"), "caption", "muted");
+    replayCaption = makeLabel(ui->header, QStringLiteral("replayCaption"), tr("재생 당시"), "caption", "muted");
     replayCaption->setContentsMargins(0, 0, 12, 0);
     for (size_t index = 0; index < serviceLabels.size(); ++index) {
         if (index == 1)
             layout->addWidget(replayCaption);
-        serviceLabels[index] = label(ui->header, QStringLiteral("service%1").arg(index), {}, "service");
+        serviceLabels[index] = makeLabel(ui->header, QStringLiteral("service%1").arg(index), { }, "service");
         serviceLabels[index]->setFixedWidth(124);
         layout->addWidget(serviceLabels[index]);
     }
-    sourceLabel = label(ui->header, QStringLiteral("source"), {}, {}, "muted");
+    sourceLabel = makeLabel(ui->header, QStringLiteral("source"), { }, { }, "muted");
     sourceLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     layout->addWidget(sourceLabel, 1);
     layout->addSpacing(16);
@@ -212,57 +216,56 @@ void MainWindow::buildHeader()
 void MainWindow::buildMetrics()
 {
     ui->metrics->setFixedHeight(136);
-    auto *layout = new QVBoxLayout(ui->metrics);
+    auto* layout = new QVBoxLayout(ui->metrics);
     layout->setContentsMargins(16, 9, 16, 10);
     layout->setSpacing(0);
 
-    auto *heading = new QHBoxLayout;
+    auto* heading = new QHBoxLayout;
     heading->setSpacing(12);
-    auto *title = label(ui->metrics, {}, tr("제어보드 상태"), "heading");
+    auto* title = makeLabel(ui->metrics, { }, tr("제어보드 상태"), "heading");
     title->setFixedHeight(35);
     heading->addWidget(title);
-    motorState = label(ui->metrics, QStringLiteral("motorState"));
+    motorState = makeLabel(ui->metrics, QStringLiteral("motorState"));
     heading->addWidget(motorState, 1);
     layout->addLayout(heading);
 
-    const std::array<QString, 4> captions{tr("실측 RPM"), tr("목표 RPM"), tr("공급 전류"), tr("버스 전압")};
-    const std::array<QString, 4> units{QStringLiteral("RPM"), QStringLiteral("RPM"),
-                                      QStringLiteral("mA"), QStringLiteral("V")};
-    auto *columns = new QHBoxLayout;
+    const std::array<QString, 4> captions { tr("실측 RPM"), tr("목표 RPM"), tr("공급 전류"), tr("버스 전압") };
+    const std::array<QString, 4> units { QStringLiteral("RPM"), QStringLiteral("RPM"), QStringLiteral("mA"),
+        QStringLiteral("V") };
+    auto* columns = new QHBoxLayout;
     columns->setSpacing(0);
     for (size_t index = 0; index < captions.size(); ++index) {
-        auto *column = new QVBoxLayout;
+        auto* column = new QVBoxLayout;
         column->setSpacing(0);
-        auto *caption = label(ui->metrics, {}, captions[index], {}, "muted");
+        auto* caption = makeLabel(ui->metrics, { }, captions[index], { }, "muted");
         caption->setFixedHeight(24);
         column->addWidget(caption);
         if (index == 0) {
             rpmSource = caption;
             rpmSource->setObjectName(QStringLiteral("rpmSource"));
         }
-        auto *measure = new QHBoxLayout;
+        auto* measure = new QHBoxLayout;
         measure->setSpacing(5);
-        auto *value = label(ui->metrics, QStringLiteral("metric%1").arg(index), {},
-                            index == 0 ? "rpm" : "number");
+        auto* value = makeLabel(ui->metrics, QStringLiteral("metric%1").arg(index), { }, index == 0 ? "rpm" : "number");
         value->setFixedWidth(91);
         value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         metricValues[index] = value;
         measure->addWidget(value);
-        measure->addWidget(label(ui->metrics, {}, units[index], {}, "muted"));
+        measure->addWidget(makeLabel(ui->metrics, { }, units[index], { }, "muted"));
         measure->addStretch();
         column->addLayout(measure, 1);
         columns->addLayout(column, 1);
     }
     layout->addLayout(columns, 1);
 
-    auto *plotLayout = new QVBoxLayout(ui->graph);
+    auto* plotLayout = new QVBoxLayout(ui->graph);
     plotLayout->setContentsMargins(12, 15, 16, 12);
     rpmPlot = new RpmPlot(ui->graph);
     rpmPlot->setObjectName(QStringLiteral("rpmPlot"));
     plotLayout->addWidget(rpmPlot);
-    auto *plotTitle = label(ui->graph, {}, tr("회전 속도"), "heading");
+    auto* plotTitle = makeLabel(ui->graph, { }, tr("회전 속도"), "heading");
     plotTitle->setGeometry(16, 12, 90, 32);
-    auto *interval = label(ui->graph, {}, tr("최근 30초"), "caption", "muted");
+    auto* interval = makeLabel(ui->graph, { }, tr("최근 30초"), "caption", "muted");
     interval->setGeometry(108, 12, 88, 32);
     plotTitle->raise();
     interval->raise();
@@ -271,59 +274,59 @@ void MainWindow::buildMetrics()
 void MainWindow::buildControls()
 {
     ui->controls->setFixedSize(320, 244);
-    auto *layout = new QVBoxLayout(ui->controls);
+    auto* layout = new QVBoxLayout(ui->controls);
     layout->setContentsMargins(16, 10, 16, 12);
     layout->setSpacing(0);
-    auto *title = label(ui->controls, {}, tr("조작"), "heading");
+    auto* title = makeLabel(ui->controls, { }, tr("조작"), "heading");
     title->setFixedHeight(32);
     layout->addWidget(title);
 
-    auto *settings = new QHBoxLayout;
+    auto* settings = new QHBoxLayout;
     settings->setSpacing(5);
-    estop = label(ui->controls, QStringLiteral("estop"));
+    estop = makeLabel(ui->controls, QStringLiteral("estop"));
     estop->setFixedHeight(32);
     settings->addWidget(estop, 1);
     rpmSetting = new QWidget(ui->controls);
-    auto *rpmLayout = new QHBoxLayout(rpmSetting);
+    auto* rpmLayout = new QHBoxLayout(rpmSetting);
     rpmLayout->setContentsMargins(0, 0, 0, 0);
-    rpm = new QSpinBox(rpmSetting);
-    rpm->setObjectName(QStringLiteral("rpmInput"));
-    rpm->setAccessibleName(tr("예제 목표 RPM"));
-    rpm->setRange(1, TcpObserver::maxTargetRpm);
-    rpm->setSuffix(QStringLiteral(" RPM"));
-    rpm->setFixedSize(138, 32);
-    rpmLayout->addWidget(rpm);
+    rpmInput = new QSpinBox(rpmSetting);
+    rpmInput->setObjectName(QStringLiteral("rpmInput"));
+    rpmInput->setAccessibleName(tr("예제 목표 RPM"));
+    rpmInput->setRange(1, TcpObserver::maxTargetRpm);
+    rpmInput->setSuffix(QStringLiteral(" RPM"));
+    rpmInput->setFixedSize(138, 32);
+    rpmLayout->addWidget(rpmInput);
     settings->addWidget(rpmSetting);
     layout->addLayout(settings);
 
-    const std::array<const char *, 3> names{"primary", "stop", "reset"};
+    const std::array<const char*, 3> names { "primary", "stop", "reset" };
     for (int index = 0; index < int(buttons.size()); ++index) {
-        auto *button = new QPushButton(ui->controls);
+        auto* button = new QPushButton(ui->controls);
         button->setObjectName(QString::fromLatin1(names[index]));
         button->setFixedHeight(44);
-        connect(button, &QPushButton::clicked, this, [this, index] { showLocalRequest(index); });
+        connect(button, &QPushButton::clicked, this, [this, index] { handleControlClick(index); });
         buttons[index] = button;
     }
     layout->addSpacing(10);
-    layout->addWidget(buttons[0]);
+    layout->addWidget(buttons[primaryButton]);
     layout->addSpacing(8);
-    auto *secondary = new QHBoxLayout;
+    auto* secondary = new QHBoxLayout;
     secondary->setSpacing(8);
-    secondary->addWidget(buttons[1], 1);
-    secondary->addWidget(buttons[2], 1);
+    secondary->addWidget(buttons[stopButton], 1);
+    secondary->addWidget(buttons[resetButton], 1);
     layout->addLayout(secondary);
     layout->addSpacing(9);
-    auto *commandRow = new QHBoxLayout;
+    auto* commandRow = new QHBoxLayout;
     commandRow->setSpacing(8);
-    command = label(ui->controls, QStringLiteral("command"), {}, {}, "muted");
+    command = makeLabel(ui->controls, QStringLiteral("command"), { }, { }, "muted");
     command->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     command->setFixedHeight(43);
     command->setProperty("previewText", true);
     command->installEventFilter(this);
-    auto *commandText = new QVBoxLayout;
+    auto* commandText = new QVBoxLayout;
     commandText->setSpacing(0);
     commandText->addWidget(command);
-    testFlow = label(ui->controls, QStringLiteral("testFlow"), {}, "caption");
+    testFlow = makeLabel(ui->controls, QStringLiteral("testFlow"), { }, "caption");
     testFlow->setFixedHeight(20);
     testFlow->hide();
     commandText->addWidget(testFlow);
@@ -336,29 +339,29 @@ void MainWindow::buildControls()
     commandRow->addWidget(commandDetails);
     layout->addLayout(commandRow);
 
-    setTabOrder(selector, rpm);
-    setTabOrder(rpm, buttons[0]);
-    setTabOrder(buttons[0], buttons[1]);
-    setTabOrder(buttons[1], buttons[2]);
-    setTabOrder(buttons[2], commandDetails);
+    setTabOrder(selector, rpmInput);
+    setTabOrder(rpmInput, buttons[primaryButton]);
+    setTabOrder(buttons[primaryButton], buttons[stopButton]);
+    setTabOrder(buttons[stopButton], buttons[resetButton]);
+    setTabOrder(buttons[resetButton], commandDetails);
 }
 
 void MainWindow::buildResult()
 {
     ui->result->setFixedWidth(320);
     ui->result->setMinimumHeight(272);
-    auto *layout = new QVBoxLayout(ui->result);
+    auto* layout = new QVBoxLayout(ui->result);
     layout->setContentsMargins(16, 12, 16, 16);
     layout->setSpacing(0);
-    auto *title = label(ui->result, {}, tr("시험 결과"), "heading");
+    auto* title = makeLabel(ui->result, { }, tr("시험 결과"), "heading");
     title->setFixedHeight(34);
     layout->addWidget(title);
     layout->addSpacing(5);
-    verdict = label(ui->result, QStringLiteral("verdict"), {}, "verdict");
+    verdict = makeLabel(ui->result, QStringLiteral("verdict"), { }, "verdict");
     verdict->setFixedHeight(44);
     layout->addWidget(verdict);
     layout->addSpacing(7);
-    scenario = label(ui->result, QStringLiteral("scenario"), {}, {}, "muted");
+    scenario = makeLabel(ui->result, QStringLiteral("scenario"), { }, { }, "muted");
     scenario->setFixedHeight(30);
     layout->addWidget(scenario);
     layout->addSpacing(7);
@@ -370,7 +373,7 @@ void MainWindow::buildResult()
     reason->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     reason->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     layout->addWidget(reason, 1);
-    latency = label(ui->result, QStringLiteral("latency"), {}, {}, "muted");
+    latency = makeLabel(ui->result, QStringLiteral("latency"), { }, { }, "muted");
     latency->setFixedHeight(36);
     layout->addWidget(latency);
     setTabOrder(commandDetails, reason);
@@ -378,7 +381,7 @@ void MainWindow::buildResult()
 
 void MainWindow::buildEvents()
 {
-    auto *layout = new QVBoxLayout(ui->events);
+    auto* layout = new QVBoxLayout(ui->events);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     moreEvents = new QPushButton(tr("이벤트 이력 열기"), ui->events);
@@ -389,27 +392,27 @@ void MainWindow::buildEvents()
 
     eventsList = new QWidget(ui->events);
     eventsList->setObjectName(QStringLiteral("eventsList"));
-    auto *contents = new QVBoxLayout(eventsList);
+    auto* contents = new QVBoxLayout(eventsList);
     contents->setContentsMargins(16, 4, 16, 0);
     contents->setSpacing(1);
-    auto *heading = new QHBoxLayout;
-    heading->addWidget(label(eventsList, {}, tr("최근 이벤트"), "heading"), 1);
-    auto *full = new QPushButton(tr("전체 이력 보기"), eventsList);
+    auto* heading = new QHBoxLayout;
+    heading->addWidget(makeLabel(eventsList, { }, tr("최근 이벤트"), "heading"), 1);
+    auto* full = new QPushButton(tr("전체 이력 보기"), eventsList);
     full->setObjectName(QStringLiteral("fullEvents"));
     full->setFixedSize(145, 44);
     connect(full, &QPushButton::clicked, this, &MainWindow::showEventHistory);
     heading->addWidget(full);
     contents->addLayout(heading);
 
-    auto *rows = new QGridLayout;
+    auto* rows = new QGridLayout;
     rows->setSpacing(0);
     rows->setColumnMinimumWidth(0, 99);
     rows->setColumnMinimumWidth(1, 120);
     rows->setColumnStretch(2, 1);
     for (size_t row = 0; row < eventLabels.size(); ++row) {
         for (size_t column = 0; column < eventLabels[row].size(); ++column) {
-            auto *cell = label(eventsList, QStringLiteral("event%1_%2").arg(row).arg(column),
-                               {}, column == 0 ? "caption" : "", column < 2 ? "muted" : "");
+            auto* cell = makeLabel(eventsList, QStringLiteral("event%1_%2").arg(row).arg(column), { },
+                column == 0 ? "caption" : "", column < 2 ? "muted" : "");
             cell->setFixedHeight(28);
             cell->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             cell->setProperty("previewText", true);
@@ -429,15 +432,15 @@ void MainWindow::selectSample(int index)
     if (tcpObserver || index < 0 || index >= samples.size())
         return;
     sample = samples.at(index).toObject();
-    pendingButton = -1;
-    rpm->setValue(300);
+    pendingOfflineButton = -1;
+    rpmInput->setValue(300);
     setPreviewText(command, sample.value("command").toString());
     renderSample();
     reason->verticalScrollBar()->setValue(0);
     updateFocusRing();
 }
 
-void MainWindow::observeTcp(const QString &host, quint16 port, TcpObserver::Profile profile)
+void MainWindow::observeTcp(const QString& host, quint16 port, TcpObserver::Profile profile)
 {
     if (tcpObserver)
         return;
@@ -445,33 +448,33 @@ void MainWindow::observeTcp(const QString &host, quint16 port, TcpObserver::Prof
     tcpObserver = new TcpObserver(host, port, this, profile);
     selector->hide();
     brandLabel->setFixedWidth(104);
-    for (auto *badge : serviceLabels)
+    for (auto* badge : serviceLabels)
         badge->setFixedWidth(104);
     ui->dashboard->setMinimumWidth(liveDashboardMinWidth);
-    auto *actualRpm = metricValues[0];
+    auto* actualRpm = metricValues[0];
     actualRpm->ensurePolished();
     const int signedRpmWidth = actualRpm->fontMetrics().horizontalAdvance(QStringLiteral("-32767"));
     actualRpm->setFixedWidth(qMax(actualRpm->width(), signedRpmWidth + 4));
     command->setFixedHeight(22);
     testFlow->show();
-    rpm->setAccessibleName(tr("운전 요청 RPM"));
-    rpm->setToolTip(tr("운전 요청 RPM"));
+    rpmInput->setAccessibleName(tr("운전 요청 RPM"));
+    rpmInput->setToolTip(tr("운전 요청 RPM"));
     const auto validateRpmInput = [this] {
-        const bool valid = rpm->hasAcceptableInput();
+        const bool valid = rpmInput->hasAcceptableInput();
         if (rpmInputValid == valid)
             return;
         rpmInputValid = valid;
-        rpm->setProperty("invalidInput", !valid);
-        rpm->style()->unpolish(rpm);
-        rpm->style()->polish(rpm);
+        rpmInput->setProperty("invalidInput", !valid);
+        rpmInput->style()->unpolish(rpmInput);
+        rpmInput->style()->polish(rpmInput);
         renderButtons();
     };
-    connect(rpm->findChild<QLineEdit *>(), &QLineEdit::textEdited, this, validateRpmInput);
-    connect(rpm, &QSpinBox::valueChanged, this, validateRpmInput);
+    connect(rpmInput->findChild<QLineEdit*>(), &QLineEdit::textEdited, this, validateRpmInput);
+    connect(rpmInput, &QSpinBox::valueChanged, this, validateRpmInput);
     connect(tcpObserver, &TcpObserver::commandChanged, this, &MainWindow::renderButtons);
     connect(tcpObserver, &TcpObserver::backendSessionChanged, this, [this] {
-        observation = ObservedState{};
-        for (auto *dialog : findChildren<QDialog *>(Qt::FindDirectChildrenOnly))
+        observation = ObservedState { };
+        for (auto* dialog : findChildren<QDialog*>(Qt::FindDirectChildrenOnly))
             dialog->close();
     });
     connect(tcpObserver, &TcpObserver::statusChanged, this, [this] {
@@ -485,10 +488,10 @@ void MainWindow::observeTcp(const QString &host, quint16 port, TcpObserver::Prof
         renderObservation();
     });
     connect(tcpObserver, &TcpObserver::packetReceived, this,
-            [this](const QString &type, const QJsonObject &data, qint64 monoMs) {
-        if (observation.receive(type, data, monoMs))
-            renderObservation();
-    });
+        [this](const QString& type, const QJsonObject& data, qint64 monoMs) {
+            if (observation.receive(type, data, monoMs))
+                renderObservation();
+        });
     tcpObserver->start();
 }
 
@@ -500,42 +503,67 @@ void MainWindow::renderObservation()
 
 void MainWindow::renderSample()
 {
-    const QString id = sample.value("id").toString();
     const QString mode = sample.value("mode").toString();
-    const QString state = sample.value("motor").toString();
-    const QString test = sample.value("test").toString();
+    const QString motorStatus = sample.value("motor").toString();
+
+    renderHeader(mode);
+    renderMeasurements(mode, motorStatus);
+    renderControls(mode);
+    renderTestResult(motorStatus);
+    renderRecentEvents();
+}
+
+void MainWindow::renderHeader(const QString& mode)
+{
+    const QString sampleId = sample.value("id").toString();
     const auto tcpState = tcpObserver ? tcpObserver->state() : TcpObserver::State::Disconnected;
-    const bool replay = tcpObserver ? tcpObserver->source() == "replay" : id == "11_replay";
-    const bool lost = id == "10_lost";
-    const bool reconnecting = id == "12_reconnected";
-    const bool stale = state == "UNKNOWN" && !lost && !reconnecting;
+    const bool replay = tcpObserver ? tcpObserver->source() == "replay" : sampleId == "11_replay";
+    const bool lost = sampleId == "10_lost";
+    const bool reconnecting = sampleId == "12_reconnected";
+    const bool stale = sample.value("motor") == "UNKNOWN" && !lost && !reconnecting;
     const auto services = sample.value("services").toObject();
-    const auto serviceState = [this, &services](const char *key) {
+    const auto serviceState = [this, &services](const char* key) {
         const QString status = services.value(QLatin1String(key)).toString();
-        if (status == "OK") return tr("정상");
-        if (status == "DISABLED") return tr("꺼짐");
-        if (status == "DEGRADED") return tr("주의");
-        if (tcpObserver && status == "OFFLINE") return tr("끊김");
+        if (status == "OK")
+            return tr("정상");
+        if (status == "DISABLED")
+            return tr("꺼짐");
+        if (status == "DEGRADED")
+            return tr("주의");
+        if (tcpObserver && status == "OFFLINE")
+            return tr("끊김");
         return tr("미확인");
     };
-    const std::array<QString, 4> serviceNames{QStringLiteral("Jetson"), QStringLiteral("STM32"),
-                                              QStringLiteral("FPGA"), tr("기록")};
-    std::array<QString, 4> serviceValues{
-        lost ? tr("끊김") : tr("연결"),
-        lost || reconnecting ? tr("미확인") : stale ? tr("만료") : tr("수신 중"),
-        serviceState("fpga"), serviceState("log")
-    };
+    const std::array<QString, 4> serviceNames { QStringLiteral("Jetson"), QStringLiteral("STM32"),
+        QStringLiteral("FPGA"), tr("기록") };
+    std::array<QString, 4> serviceValues { lost ? tr("끊김") : tr("연결"),
+        lost || reconnecting ? tr("미확인")
+            : stale          ? tr("만료")
+                             : tr("수신 중"),
+        serviceState("fpga"), serviceState("log") };
     if (tcpObserver) {
         switch (tcpState) {
-        case TcpObserver::State::Connecting: serviceValues[0] = tr("연결 중"); break;
-        case TcpObserver::State::Waiting: serviceValues[0] = tr("상태 대기"); break;
-        case TcpObserver::State::Fresh: serviceValues[0] = tr("연결"); break;
-        case TcpObserver::State::Stale: serviceValues[0] = tr("상태 만료"); break;
-        case TcpObserver::State::Disconnected: serviceValues[0] = tr("끊김"); break;
+        case TcpObserver::State::Connecting:
+            serviceValues[0] = tr("연결 중");
+            break;
+        case TcpObserver::State::Waiting:
+            serviceValues[0] = tr("상태 대기");
+            break;
+        case TcpObserver::State::Fresh:
+            serviceValues[0] = tr("연결");
+            break;
+        case TcpObserver::State::Stale:
+            serviceValues[0] = tr("상태 만료");
+            break;
+        case TcpObserver::State::Disconnected:
+            serviceValues[0] = tr("끊김");
+            break;
         }
         const auto motorLink = sample.value("link");
-        serviceValues[1] = motorLink == "fresh" ? tr("수신 중") : motorLink == "stale" ? tr("만료") :
-                           motorLink == "offline" ? tr("끊김") : tr("미확인");
+        serviceValues[1] = motorLink == "fresh" ? tr("수신 중")
+            : motorLink == "stale"              ? tr("만료")
+            : motorLink == "offline"            ? tr("끊김")
+                                                : tr("미확인");
         serviceLabels[0]->setToolTip(tcpObserver->error());
         const auto reasons = sample.value("service_reasons").toObject();
         serviceLabels[2]->setToolTip(reasons.value("fpga").toString());
@@ -543,25 +571,30 @@ void MainWindow::renderSample()
     }
     replayCaption->setVisible(replay);
     for (size_t index = 0; index < serviceLabels.size(); ++index) {
-        const auto &value = serviceValues[index];
+        const auto& value = serviceValues[index];
         serviceLabels[index]->setText(serviceNames[index] + " " + value);
-        setTone(serviceLabels[index], value == tr("끊김") || value == tr("만료") || value == tr("상태 만료") ||
-                   value == tr("주의") ? "attention" : value == tr("미확인") || value == tr("꺼짐") ||
-                   value == tr("연결 중") || value == tr("상태 대기") ? "muted" : "good");
+        const bool warning = value == tr("끊김") || value == tr("만료") || value == tr("상태 만료") || value == tr("주의");
+        const bool unavailable = value == tr("미확인") || value == tr("꺼짐") || value == tr("연결 중") || value == tr("상태 대기");
+        setTone(serviceLabels[index], warning ? "attention" : unavailable ? "muted"
+                                                                          : "good");
     }
     if (tcpObserver) {
         const QString streamSource = tcpObserver->source();
-        const QString origin = replay ? tr("재생") : streamSource == "mock" ? tr("목업") : tr("관측");
+        const QString origin = replay ? tr("재생") : streamSource == "mock" ? tr("목업")
+                                                                            : tr("관측");
         QString access = tr("읽기 전용");
         if (tcpObserver->controlEnabled()) {
-            access = tcpObserver->profile() == TcpObserver::Profile::PowerOffTest ?
-                tr("전원 차단 시험 전용") : tr("모의 조작");
+            access = tcpObserver->profile() == TcpObserver::Profile::PowerOffTest ? tr("전원 차단 시험 전용")
+                                                                                  : tr("모의 조작");
         }
         sourceLabel->setText(tr("%1   ·   %2   ·   %3").arg(origin, mode, access));
     } else {
         sourceLabel->setText(tr("모의 화면   ·   %1").arg(mode) + (replay ? tr("   ·   읽기 전용") : QString()));
     }
+}
 
+void MainWindow::renderMeasurements(const QString& mode, const QString& motorStatus)
+{
     QString fault = sample.value("fault_label").toString();
     if (tcpObserver) {
         const auto mask = sample.value("fault_mask");
@@ -570,60 +603,75 @@ void MainWindow::renderSample()
         else if (mask.toInteger() != 0)
             fault = tr("고장 0x%1").arg(mask.toInteger(), 0, 16);
     }
-    motorState->setText(state + (fault.isEmpty() ? QString() : QStringLiteral(" · ") + fault));
-    setTone(motorState, state == "FAULT" ? "danger" :
-                         state == "STOPPED" || state == "UNKNOWN" ? "neutral" : "accent");
+    motorState->setText(motorStatus + (fault.isEmpty() ? QString() : QStringLiteral(" · ") + fault));
+    const bool inactive = motorStatus == "STOPPED" || motorStatus == "UNKNOWN";
+    setTone(motorState, motorStatus == "FAULT" ? "danger" : inactive ? "neutral"
+                                                                     : "accent");
     const QString sampleMode = tcpObserver ? sample.value("rpm_source").toString() : mode;
-    const QString source = sampleMode == "REAL" ? tr("실측 RPM") :
-                           sampleMode == "TEST" ? tr("시험 신호 RPM") : tr("RPM · 출처 미확인");
+    const QString source = sampleMode == "REAL" ? tr("실측 RPM")
+        : sampleMode == "TEST"                  ? tr("시험 신호 RPM")
+                                                : tr("RPM · 출처 미확인");
     rpmSource->setText(source);
-    const std::array<const char *, 4> keys{"current_rpm", "target_rpm", "current_ma", "bus_v"};
-    for (size_t index = 0; index < keys.size(); ++index)
-        metricValues[index]->setText(numberText(sample.value(QLatin1String(keys[index])), index == 3 ? (tcpObserver ? 3 : 1) : 0));
+    const std::array<const char*, 4> metricKeys { "current_rpm", "target_rpm", "current_ma", "bus_v" };
+    const int voltagePrecision = tcpObserver ? 3 : 1;
+    for (size_t index = 0; index < metricKeys.size(); ++index) {
+        const QJsonValue value = sample.value(QLatin1String(metricKeys[index]));
+        metricValues[index]->setText(numberText(value, index == 3 ? voltagePrecision : 0));
+    }
     rpmPlot->setSeries(sample.value("graph_rpm_target_500ms").toArray(), source, tcpObserver != nullptr);
+}
 
-    const auto emergency = sample.value("estop_active");
-    estop->setText(tr("비상정지  %1").arg(!emergency.isBool() ? tr("미확인") :
-                                        emergency.toBool() ? tr("작동") : tr("해제")));
-    setTone(estop, !emergency.isBool() ? "attention" : emergency.toBool() ? "danger" : "muted");
-    rpmSetting->setVisible(mode == "REAL" && (!tcpObserver ||
-        (tcpObserver->controlEnabled() && tcpObserver->profile() == TcpObserver::Profile::VirtualCan)));
-    renderButtons();
+void MainWindow::renderTestResult(const QString& motorStatus)
+{
+    const QString testStatus = sample.value("test").toString();
+    const bool passed = testStatus == "PASS";
+    const bool failed = testStatus == "FAIL";
+    const bool inconclusive = testStatus == "INCONCLUSIVE";
+    const bool finished = passed || failed || inconclusive || testStatus == "ABORTED";
+    const bool running = testStatus == "ACTIVE" || testStatus == "RUNNING";
 
-    const QString prefix = !tcpObserver && (test == "PASS" || test == "FAIL") ? test + QStringLiteral("  ") : QString();
-    const bool fpgaWaiting = tcpObserver && test == "IDLE" && state == "TEST_ARMED";
-    const bool fpgaActive = tcpObserver && test == "IDLE" && state == "TEST_ACTIVE";
+    const bool fpgaWaiting = tcpObserver && testStatus == "IDLE" && motorStatus == "TEST_ARMED";
+    const bool fpgaActive = tcpObserver && testStatus == "IDLE" && motorStatus == "TEST_ACTIVE";
     if (tcpObserver) {
-        static const QHash<QString, QString> titles{
-            {"IDLE", tr("시험 대기")}, {"RUNNING", tr("시험 진행 중")}, {"PASS", tr("PASS  통과")},
-            {"FAIL", tr("FAIL  실패")}, {"INCONCLUSIVE", tr("판정 불가")}, {"ABORTED", tr("시험 중단")},
-            {"UNKNOWN", tr("상태 미확인")}
+        static const QHash<QString, QString> titles {
+            { "IDLE", tr("시험 대기") },
+            { "RUNNING", tr("시험 진행 중") },
+            { "PASS", tr("PASS  통과") },
+            { "FAIL", tr("FAIL  실패") },
+            { "INCONCLUSIVE", tr("판정 불가") },
+            { "ABORTED", tr("시험 중단") },
+            { "UNKNOWN", tr("상태 미확인") },
         };
         const QString waitingTitle = tcpObserver->source() == "mock" ? tr("시험 준비 확인") : tr("FPGA 시작 대기");
-        const QString title = fpgaWaiting ? waitingTitle :
-                              fpgaActive ? tr("시험 진행 중") : titles.value(test, test);
+        const QString title = fpgaWaiting ? waitingTitle
+            : fpgaActive                  ? tr("시험 진행 중")
+                                          : titles.value(testStatus, testStatus);
         verdict->setText(title);
         verdict->setToolTip(sample.value("run_id").toString());
     } else {
+        const QString prefix = passed || failed ? testStatus + QStringLiteral("  ") : QString();
         verdict->setText(prefix + sample.value("title").toString());
     }
-    setTone(verdict, test == "PASS" ? "good" : test == "FAIL" ? "danger" :
-                     test == "INCONCLUSIVE" ? "attention" :
-                     fpgaWaiting || fpgaActive || test == "ARMED" || test == "ACTIVE" || test == "RUNNING" ?
-                         "accent" : "neutral");
+
+    const bool inProgress = fpgaWaiting || fpgaActive || running || testStatus == "ARMED";
+    setTone(verdict, passed ? "good" : failed ? "danger"
+            : inconclusive                    ? "attention"
+            : inProgress                      ? "accent"
+                                              : "neutral");
+
     QString scenarioName = sample.value("scenario_id").toString();
     if (scenarioName.isEmpty())
-        scenarioName = missing;
-    const bool priorRun = tcpObserver && state == "TEST_ARMED" &&
-                          (test == "PASS" || test == "FAIL" || test == "INCONCLUSIVE" || test == "ABORTED");
-    scenario->setText(priorRun ? tr("직전 시나리오   %1").arg(scenarioName) :
-                                 tr("시나리오   %1").arg(scenarioName));
+        scenarioName = missingValue;
+    const bool priorRun = tcpObserver && motorStatus == "TEST_ARMED" && finished;
+    scenario->setText(priorRun ? tr("직전 시나리오   %1").arg(scenarioName)
+                               : tr("시나리오   %1").arg(scenarioName));
     const QString reasonText = sample.value("reason").toString();
     if (reason->toPlainText() != reasonText)
         reason->setPlainText(reasonText);
+
     const auto response = sample.value("latency_ms");
     const auto limit = sample.value("limit_ms");
-    const auto latencyNumber = [this](const QJsonValue &value) {
+    const auto latencyNumber = [this](const QJsonValue& value) {
         QString formatted = numberText(value, tcpObserver ? 3 : 0);
         if (tcpObserver && formatted.contains('.')) {
             while (formatted.endsWith('0'))
@@ -633,18 +681,20 @@ void MainWindow::renderSample()
         }
         return formatted;
     };
-    QString latencyText = response.isDouble() ? tr("%1 ms").arg(latencyNumber(response)) : missing;
+    QString latencyText = response.isDouble() ? tr("%1 ms").arg(latencyNumber(response)) : missingValue;
     if (response.isDouble() && limit.isDouble())
         latencyText += tr("   /   허용 %1 ms").arg(latencyNumber(limit));
     latency->setText(tr("FPGA 응답   %1").arg(latencyText));
-    latency->setVisible(test == "PASS" || test == "FAIL" || test == "INCONCLUSIVE" ||
-                        test == "ABORTED" || test == "ACTIVE" || test == "RUNNING");
+    latency->setVisible(finished || running);
+}
 
+void MainWindow::renderRecentEvents()
+{
     const auto events = sample.value("events").toArray();
     for (size_t row = 0; row < eventLabels.size(); ++row) {
         const auto values = qsizetype(row) < events.size() ? events.at(qsizetype(row)).toArray() : QJsonArray();
         for (size_t column = 0; column < eventLabels[row].size(); ++column) {
-            auto *cell = eventLabels[row][column];
+            auto* cell = eventLabels[row][column];
             const QString value = values.at(qsizetype(column)).toString();
             setPreviewText(cell, value);
             cell->setVisible(!values.isEmpty());
@@ -652,24 +702,39 @@ void MainWindow::renderSample()
     }
 }
 
+void MainWindow::renderControls(const QString& mode)
+{
+    const auto emergency = sample.value("estop_active");
+    const bool estopKnown = emergency.isBool();
+    const bool estopActive = emergency.toBool();
+    const QString estopStatus = !estopKnown ? tr("미확인") : estopActive ? tr("작동")
+                                                                         : tr("해제");
+    estop->setText(tr("비상정지  %1").arg(estopStatus));
+    setTone(estop, !estopKnown ? "attention" : estopActive ? "danger"
+                                                           : "muted");
+
+    const bool supportsRpmInput = !tcpObserver || (tcpObserver->controlEnabled() && tcpObserver->profile() == TcpObserver::Profile::VirtualCan);
+    rpmSetting->setVisible(mode == "REAL" && supportsRpmInput);
+    renderButtons();
+}
+
 void MainWindow::renderButtons()
 {
+    const bool real = sample.value("mode") == "REAL";
     if (tcpObserver) {
         using Command = TcpObserver::Command;
-        const bool real = sample.value("mode") == "REAL";
-        buttons[0]->setText(real ? tr("운전 시작") : tr("시험 준비"));
-        buttons[1]->setText(tr("정지"));
-        buttons[2]->setText(tr("고장 해제"));
+        buttons[primaryButton]->setText(real ? tr("운전 시작") : tr("시험 준비"));
+        buttons[stopButton]->setText(tr("정지"));
+        buttons[resetButton]->setText(tr("고장 해제"));
         const bool primaryAllowed = tcpObserver->canRequest(real ? Command::StartReal : Command::ArmTest);
-        buttons[0]->setEnabled(primaryAllowed && (!real || rpmInputValid));
-        buttons[1]->setEnabled(tcpObserver->canRequest(Command::Stop));
-        buttons[2]->setEnabled(tcpObserver->canRequest(Command::Reset));
-        rpm->setEnabled(real && primaryAllowed);
+        buttons[primaryButton]->setEnabled(primaryAllowed && (!real || rpmInputValid));
+        buttons[stopButton]->setEnabled(tcpObserver->canRequest(Command::Stop));
+        buttons[resetButton]->setEnabled(tcpObserver->canRequest(Command::Reset));
+        rpmInput->setEnabled(real && primaryAllowed);
 
         QString description = tcpObserver->commandStatus();
         if (description.isEmpty()) {
-            if (tcpObserver->state() == TcpObserver::State::Waiting ||
-                tcpObserver->state() == TcpObserver::State::Connecting) {
+            if (tcpObserver->state() == TcpObserver::State::Waiting || tcpObserver->state() == TcpObserver::State::Connecting) {
                 description = tr("첫 상태 수신 대기");
             } else if (!tcpObserver->controlEnabled()) {
                 description = tr("읽기 전용");
@@ -691,19 +756,22 @@ void MainWindow::renderButtons()
             } else if (motor == "TEST_ARMED") {
                 flow = live ? tr("새 READY 상승 필요") : tr("목업 시험 준비 완료");
                 if (live)
-                    flowDetails = tr("배치 시작 요청 뒤 새 READY 상승이 필요합니다. READY가 먼저 올라갔다면 정지 후 다시 시험 준비하세요.");
+                    flowDetails = tr("배치 시작 요청 뒤 새 READY 상승이 필요합니다. READY가 먼저 올라갔다면 "
+                                     "정지 후 다시 시험 준비하세요.");
             } else if (motor == "TEST_ACTIVE") {
                 flow = tr("시험 진행 중");
             } else if (live && motor == "STOPPED" && !real && primaryAllowed) {
                 flow = tr("새 배치는 Basys3 BTNL부터");
-                flowDetails = tr("새 배치는 Basys3 BTNL을 누른 뒤 시험 준비를 요청합니다. 진행 중인 배치에서는 다음 회차를 위해 시험 준비만 다시 요청합니다.");
+                flowDetails = tr("새 배치는 Basys3 BTNL을 누른 뒤 시험 준비를 요청합니다. 진행 중인 "
+                                 "배치에서는 다음 회차를 위해 시험 준비만 다시 요청합니다.");
             }
         }
         if (real && !rpmInputValid)
-            flow = tr("요청 RPM %1–%2 입력").arg(rpm->minimum()).arg(rpm->maximum());
+            flow = tr("요청 RPM %1–%2 입력").arg(rpmInput->minimum()).arg(rpmInput->maximum());
         testFlow->setText(flow);
         testFlow->setToolTip(flowDetails);
-        setTone(testFlow, real && !rpmInputValid ? "danger" : fpgaWarning ? "attention" : "accent");
+        setTone(testFlow, real && !rpmInputValid ? "danger" : fpgaWarning ? "attention"
+                                                                          : "accent");
         if (description != command->toolTip())
             setPreviewText(command, description);
         updateFocusRing();
@@ -712,31 +780,30 @@ void MainWindow::renderButtons()
     const auto choices = sample.value("buttons").toArray();
     const auto emergency = sample.value("estop_active");
     const bool cleared = emergency.isBool() && !emergency.toBool();
-    const bool real = sample.value("mode") == "REAL";
     const QString id = sample.value("id").toString();
     const bool readOnly = id == "11_replay" || id == "10_lost" || id == "12_reconnected";
     for (int index = 0; index < int(buttons.size()); ++index) {
         const auto choice = choices.at(index).toArray();
-        const bool requiresClearance = index == 2 || (index == 0 && real);
+        const bool requiresClearance = index == resetButton || (index == primaryButton && real);
         const bool emergencyPermits = index == stopButton || (!emergency.toBool() && (!requiresClearance || cleared));
-        const bool pendingPermits = pendingButton == -1 || (index == stopButton && pendingButton != stopButton);
+        const bool pendingPermits = pendingOfflineButton == -1 || (index == stopButton && pendingOfflineButton != stopButton);
         buttons[index]->setText(choice.at(0).toString());
         buttons[index]->setEnabled(!readOnly && choice.at(1).toBool() && emergencyPermits && pendingPermits);
     }
-    rpm->setEnabled(real && buttons[0]->isEnabled());
+    rpmInput->setEnabled(real && buttons[primaryButton]->isEnabled());
 }
 
-void MainWindow::showLocalRequest(int buttonIndex)
+void MainWindow::handleControlClick(int buttonIndex)
 {
     if (!buttons[buttonIndex]->isEnabled())
         return;
     if (tcpObserver) {
         using Command = TcpObserver::Command;
         const bool real = sample.value("mode") == "REAL";
-        if (buttonIndex == 0) {
-            if (real && (!rpmInputValid || !rpm->hasAcceptableInput()))
+        if (buttonIndex == primaryButton) {
+            if (real && (!rpmInputValid || !rpmInput->hasAcceptableInput()))
                 return;
-            tcpObserver->request(real ? Command::StartReal : Command::ArmTest, real ? rpm->value() : 0);
+            tcpObserver->request(real ? Command::StartReal : Command::ArmTest, real ? rpmInput->value() : 0);
         } else {
             tcpObserver->request(buttonIndex == stopButton ? Command::Stop : Command::Reset);
         }
@@ -744,27 +811,27 @@ void MainWindow::showLocalRequest(int buttonIndex)
     }
 
     QString text = buttons[buttonIndex]->text();
-    if (buttonIndex == 0 && sample.value("mode") == "REAL")
-        text += tr(" %1 RPM").arg(rpm->value());
+    if (buttonIndex == primaryButton && sample.value("mode") == "REAL")
+        text += tr(" %1 RPM").arg(rpmInput->value());
     setPreviewText(command, tr("%1 요청 · 응답 대기").arg(text));
-    pendingButton = buttonIndex;
+    pendingOfflineButton = buttonIndex;
     renderButtons();
     updateFocusRing();
 }
 
 void MainWindow::showCommandDetails()
 {
-    auto *dialog = new QDialog(this);
+    auto* dialog = new QDialog(this);
     dialog->setObjectName(QStringLiteral("commandDetailsDialog"));
     dialog->setWindowTitle(tr("명령 결과 전문"));
     dialog->resize(420, 230);
-    auto *layout = new QVBoxLayout(dialog);
-    auto *details = new QTextEdit(dialog);
+    auto* layout = new QVBoxLayout(dialog);
+    auto* details = new QTextEdit(dialog);
     details->setObjectName(QStringLiteral("commandFullText"));
     details->setReadOnly(true);
     details->setPlainText(command->toolTip());
     layout->addWidget(details);
-    auto *close = new QPushButton(tr("닫기"), dialog);
+    auto* close = new QPushButton(tr("닫기"), dialog);
     connect(close, &QPushButton::clicked, dialog, &QDialog::accept);
     layout->addWidget(close, 0, Qt::AlignRight);
     presentDetailsDialog(dialog);
@@ -772,25 +839,25 @@ void MainWindow::showCommandDetails()
 
 void MainWindow::showEventHistory()
 {
-    auto *dialog = new QDialog(this);
+    auto* dialog = new QDialog(this);
     dialog->setObjectName(QStringLiteral("eventHistoryDialog"));
     dialog->setWindowTitle(tr("전체 이벤트 이력"));
     dialog->resize(560, 320);
-    auto *layout = new QVBoxLayout(dialog);
+    auto* layout = new QVBoxLayout(dialog);
     const auto events = sample.value("events").toArray();
     if (events.isEmpty()) {
-        layout->addWidget(label(dialog, {}, tr("이벤트 없음")), 1);
+        layout->addWidget(makeLabel(dialog, { }, tr("이벤트 없음")), 1);
     } else {
-        auto *history = new QTableWidget(int(events.size()), 3, dialog);
+        auto* history = new QTableWidget(int(events.size()), 3, dialog);
         history->setObjectName(QStringLiteral("eventHistory"));
         history->setItemDelegate(new QItemDelegate(history));
         history->setAccessibleName(tr("전체 이벤트 이력"));
         history->setEditTriggers(QAbstractItemView::NoEditTriggers);
         history->setSelectionBehavior(QAbstractItemView::SelectRows);
         history->setWordWrap(true);
-        history->setHorizontalHeaderLabels({tr("시각"), tr("분류"), tr("내용")});
+        history->setHorizontalHeaderLabels({ tr("시각"), tr("분류"), tr("내용") });
         history->verticalHeader()->hide();
-        auto *header = history->horizontalHeader();
+        auto* header = history->horizontalHeader();
         header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         header->setSectionResizeMode(0, QHeaderView::ResizeToContents);
         header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -799,7 +866,7 @@ void MainWindow::showEventHistory()
             const auto values = events.at(row).toArray();
             for (int column = 0; column < 3 && column < values.size(); ++column) {
                 const QString text = values.at(column).toString();
-                auto *item = new QTableWidgetItem(text);
+                auto* item = new QTableWidgetItem(text);
                 item->setTextAlignment(Qt::AlignLeft | Qt::AlignTop);
                 item->setToolTip(text);
                 history->setItem(int(row), column, item);
@@ -807,16 +874,16 @@ void MainWindow::showEventHistory()
         }
         layout->addWidget(history, 1);
         connect(header, &QHeaderView::sectionResized, history, &QTableWidget::resizeRowsToContents,
-                Qt::QueuedConnection);
+            Qt::QueuedConnection);
         history->resizeRowsToContents();
     }
-    auto *close = new QPushButton(tr("닫기"), dialog);
+    auto* close = new QPushButton(tr("닫기"), dialog);
     connect(close, &QPushButton::clicked, dialog, &QDialog::accept);
     layout->addWidget(close, 0, Qt::AlignRight);
     presentDetailsDialog(dialog);
 }
 
-void MainWindow::presentDetailsDialog(QDialog *dialog)
+void MainWindow::presentDetailsDialog(QDialog* dialog)
 {
     if (!tcpObserver) {
         dialog->exec();
@@ -824,7 +891,7 @@ void MainWindow::presentDetailsDialog(QDialog *dialog)
         return;
     }
 
-    for (auto *existing : findChildren<QDialog *>(dialog->objectName(), Qt::FindDirectChildrenOnly)) {
+    for (auto* existing : findChildren<QDialog*>(dialog->objectName(), Qt::FindDirectChildrenOnly)) {
         if (existing != dialog && existing->isVisible())
             existing->close();
     }
@@ -833,7 +900,7 @@ void MainWindow::presentDetailsDialog(QDialog *dialog)
     dialog->show();
 }
 
-bool MainWindow::eventFilter(QObject *object, QEvent *event)
+bool MainWindow::eventFilter(QObject* object, QEvent* event)
 {
     if (event->type() == QEvent::Resize) {
         if (object == ui->scrollArea->viewport())
@@ -841,9 +908,8 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
         if (object == ui->dashboard)
             updateFocusRing();
     }
-    if (event->type() == QEvent::Resize || event->type() == QEvent::FontChange ||
-        event->type() == QEvent::ToolTipChange) {
-        auto *preview = qobject_cast<QLabel *>(object);
+    if (event->type() == QEvent::Resize || event->type() == QEvent::FontChange || event->type() == QEvent::ToolTipChange) {
+        auto* preview = qobject_cast<QLabel*>(object);
         if (preview && preview->property("previewText").toBool()) {
             if (preview == command && commandDetails) {
                 const int fullWidth = ui->controls->width() - 32;
@@ -865,13 +931,10 @@ void MainWindow::refreshEvents()
 
 void MainWindow::updateFocusRing()
 {
-    QWidget *target = QApplication::focusWidget();
-    if (target && rpm->isAncestorOf(target))
-        target = rpm;
-    const bool supported = target == rpm || target == selector || target == reason || target == moreEvents ||
-                           target == commandDetails ||
-                           (target && target->objectName() == "fullEvents") ||
-                           std::find(buttons.begin(), buttons.end(), target) != buttons.end();
+    QWidget* target = QApplication::focusWidget();
+    if (target && rpmInput->isAncestorOf(target))
+        target = rpmInput;
+    const bool supported = target == rpmInput || target == selector || target == reason || target == moreEvents || target == commandDetails || (target && target->objectName() == "fullEvents") || std::find(buttons.begin(), buttons.end(), target) != buttons.end();
     if (!supported || !ui->dashboard->isAncestorOf(target) || !target->isEnabled() || !target->isVisibleTo(ui->dashboard)) {
         focusRing->hide();
         return;

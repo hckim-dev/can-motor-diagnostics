@@ -1,4 +1,4 @@
-#include "observedstate.h"
+﻿#include "observedstate.h"
 
 #include <QStringList>
 
@@ -6,15 +6,16 @@ namespace {
 constexpr int graphIntervalMs = 500;
 constexpr int graphPoints = 61;
 constexpr int historyLimit = 100;
-const QStringList serviceNames{QStringLiteral("can"), QStringLiteral("fpga"), QStringLiteral("log")};
+const QStringList serviceNames { QStringLiteral("can"), QStringLiteral("fpga"), QStringLiteral("log") };
 
-QJsonValue millisecondValue(const QJsonValue &microseconds)
+QJsonValue millisecondValue(const QJsonValue& microseconds)
 {
     return microseconds.isDouble() && microseconds.toDouble() >= 0
-        ? QJsonValue(microseconds.toDouble() / 1000.0) : QJsonValue();
+        ? QJsonValue(microseconds.toDouble() / 1000.0)
+        : QJsonValue();
 }
 
-QString rpmSource(const QJsonObject &values)
+QString rpmSource(const QJsonObject& values)
 {
     const auto mode = values.value("sample_mode");
     const auto synthetic = values.value("synthetic");
@@ -25,59 +26,60 @@ QString rpmSource(const QJsonObject &values)
     return QStringLiteral("UNKNOWN");
 }
 
-QJsonObject freshValues(const QJsonObject &snapshot)
+QJsonObject freshValues(const QJsonObject& snapshot)
 {
     const auto motor = snapshot.value("motor").toObject();
     return motor.value("link") == "fresh" ? motor.value("sample").toObject() : QJsonObject();
 }
 
-QString scenarioName(const QJsonValue &scenario)
+QString scenarioName(const QJsonValue& scenario)
 {
     switch (scenario.toInt(-1)) {
-    case 1: return QStringLiteral("NORMAL");
-    case 2: return QStringLiteral("NO_EDGE");
-    case 3: return QStringLiteral("GAP_500");
+    case 1:
+        return QStringLiteral("NORMAL");
+    case 2:
+        return QStringLiteral("NO_EDGE");
+    case 3:
+        return QStringLiteral("GAP_500");
     default:
         return scenario.isDouble() ? QString::number(scenario.toDouble()) : scenario.toString();
     }
 }
 
-bool matchesVerdict(const QJsonObject &context, const QJsonObject &test)
+bool matchesVerdict(const QJsonObject& context, const QJsonObject& test)
 {
     const QString result = context.value("result").toString();
-    const bool terminal = result == "PASS" || result == "FAIL" ||
-                          result == "ABORTED" || result == "INCONCLUSIVE";
+    const bool terminal = result == "PASS" || result == "FAIL" || result == "ABORTED" || result == "INCONCLUSIVE";
     const QString runId = test.value("run_id").toString();
     const auto status = test.value("status");
-    return terminal && !runId.isEmpty() && context.value("run_id") == runId &&
-           (status == "RUNNING" || status == result);
+    return terminal && !runId.isEmpty() && context.value("run_id") == runId && (status == "RUNNING" || status == result);
 }
-}
+} // namespace
 
 void ObservedState::clearStream()
 {
     expireSnapshot();
-    serviceDetails = {};
+    serviceDetails = { };
 }
 
 void ObservedState::expireSnapshot()
 {
-    snapshot = {};
-    services = {};
-    motorMode = {};
-    graph = {};
+    snapshot = { };
+    services = { };
+    motorMode = { };
+    graph = { };
     graphClock.invalidate();
     graphSlot = -1;
     graphSource.clear();
 }
 
-bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64 monoMs)
+bool ObservedState::receive(const QString& type, const QJsonObject& data, qint64 monoMs)
 {
     if (type == "snapshot") {
         snapshot = data;
-        services = {};
+        services = { };
         const auto snapshotServices = data.value("services").toObject();
-        for (const auto &name : serviceNames) {
+        for (const auto& name : serviceNames) {
             const auto status = snapshotServices.value(name);
             if (status.isString())
                 services.insert(name, status);
@@ -96,7 +98,7 @@ bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64
         }
         const auto mode = data.value("motor").toObject().value("mode");
         if (mode != motorMode)
-            graph = {};
+            graph = { };
         motorMode = mode;
         updateGraph(freshValues(snapshot));
         return true;
@@ -115,8 +117,7 @@ bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64
     const QString id = data.value("event_id").toString();
     const QString category = data.value("category").toString();
     const QString code = data.value("code").toString();
-    if (type != "event" || id.isEmpty() || category.isEmpty() || code.isEmpty() ||
-        seenEvents.contains(id))
+    if (type != "event" || id.isEmpty() || category.isEmpty() || code.isEmpty() || seenEvents.contains(id))
         return false;
     seenEvents.insert(id);
     const auto context = data.value("context").toObject();
@@ -130,11 +131,11 @@ bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64
     return true;
 }
 
-void ObservedState::updateGraph(const QJsonObject &values)
+void ObservedState::updateGraph(const QJsonObject& values)
 {
     const QString source = rpmSource(values);
     if (source != "UNKNOWN" && !graphSource.isEmpty() && graphSource != source) {
-        graph = {};
+        graph = { };
         graphSlot = -1;
     }
     if (source != "UNKNOWN")
@@ -146,7 +147,7 @@ void ObservedState::updateGraph(const QJsonObject &values)
     if (graph.isEmpty() || slot != graphSlot)
         graphMissing[0] = graphMissing[1] = false;
     if (graph.isEmpty() || slot - graphSlot >= graphPoints) {
-        graph = {};
+        graph = { };
         for (int index = 0; index < graphPoints; ++index)
             graph.append(QJsonValue());
         graphSlot = slot;
@@ -157,7 +158,7 @@ void ObservedState::updateGraph(const QJsonObject &values)
         ++graphSlot;
     }
     QJsonArray point;
-    const char *channels[]{"actual_rpm", "target_rpm"};
+    const char* channels[] { "actual_rpm", "target_rpm" };
     for (int channel = 0; channel < 2; ++channel) {
         const auto value = values.value(channels[channel]);
         graphMissing[channel] = graphMissing[channel] || source == "UNKNOWN" || !value.isDouble();
@@ -196,8 +197,9 @@ QJsonObject ObservedState::dashboard() const
         const QString category = event.value("category").toString();
         QString detail = context.value("reason").toString();
         if (code == "LINK_CHANGED") {
-            detail = QStringLiteral("%1 %2 → %3").arg(context.value("link").toString(),
-                context.value("previous").toString(), context.value("current").toString());
+            detail = QStringLiteral("%1 %2 → %3")
+                         .arg(context.value("link").toString(), context.value("previous").toString(),
+                             context.value("current").toString());
         } else if (code == "MOTOR_FAULT_CHANGED" && context.value("fault_mask").isDouble()) {
             detail = QStringLiteral("0x%1").arg(context.value("fault_mask").toInteger(), 0, 16);
         }
@@ -209,8 +211,8 @@ QJsonObject ObservedState::dashboard() const
         }
         if (!detail.isEmpty())
             summary += QStringLiteral(" · ") + detail;
-        rows.append(QJsonArray{QString::number(event.value("mono_ms").toDouble() / 1000, 'f', 3) + " s",
-                               category, summary});
+        rows.append(QJsonArray { QString::number(event.value("mono_ms").toDouble() / 1000, 'f', 3) + " s",
+            category, summary });
     }
     const auto fault = motor.value("fault_mask").toInteger(-1);
     const QString source = rpmSource(values);
@@ -221,26 +223,24 @@ QJsonObject ObservedState::dashboard() const
         if (detail.value("status") == services.value(entry.key()))
             serviceReasons.insert(entry.key(), detail.value("reason"));
     }
-    return {
-        {"mode", motor.value("mode").toString(QStringLiteral("UNKNOWN"))},
-        {"link", motor.value("link")},
-        {"motor", motor.value("link") == "fresh" ? motor.value("state").toString(QStringLiteral("UNKNOWN")) : QStringLiteral("UNKNOWN")},
-        {"fault_mask", fault < 0 ? QJsonValue() : QJsonValue(fault)},
-        {"rpm_source", source},
-        {"current_rpm", values.value("actual_rpm")},
-        {"target_rpm", values.value("target_rpm")},
-        {"current_ma", values.value("current_ma")},
-        {"bus_v", voltage.isDouble() ? QJsonValue(voltage.toDouble() / 1000) : QJsonValue()},
-        {"estop_active", op.value("estop_active")},
-        {"test", status},
-        {"run_id", runId},
-        {"scenario_id", scenarioName(scenario)},
-        {"reason", reason},
-        {"latency_ms", latency},
-        {"limit_ms", limit},
-        {"services", services},
-        {"service_reasons", serviceReasons},
-        {"events", rows},
-        {"graph_rpm_target_500ms", graph}
-    };
+    return { { "mode", motor.value("mode").toString(QStringLiteral("UNKNOWN")) },
+        { "link", motor.value("link") },
+        { "motor", motor.value("link") == "fresh" ? motor.value("state").toString(QStringLiteral("UNKNOWN")) : QStringLiteral("UNKNOWN") },
+        { "fault_mask", fault < 0 ? QJsonValue() : QJsonValue(fault) },
+        { "rpm_source", source },
+        { "current_rpm", values.value("actual_rpm") },
+        { "target_rpm", values.value("target_rpm") },
+        { "current_ma", values.value("current_ma") },
+        { "bus_v", voltage.isDouble() ? QJsonValue(voltage.toDouble() / 1000) : QJsonValue() },
+        { "estop_active", op.value("estop_active") },
+        { "test", status },
+        { "run_id", runId },
+        { "scenario_id", scenarioName(scenario) },
+        { "reason", reason },
+        { "latency_ms", latency },
+        { "limit_ms", limit },
+        { "services", services },
+        { "service_reasons", serviceReasons },
+        { "events", rows },
+        { "graph_rpm_target_500ms", graph } };
 }

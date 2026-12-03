@@ -1,4 +1,4 @@
-#include "rpmplot.h"
+﻿#include "rpmplot.h"
 
 #include <QJsonValue>
 #include <QPainter>
@@ -15,20 +15,20 @@ QPen seriesPen(int index)
 {
     QPen pen(index == 0 ? measured : muted, 2);
     if (index == 1) {
-        pen.setDashPattern({3, 2});
+        pen.setDashPattern({ 3, 2 });
         pen.setCapStyle(Qt::FlatCap);
     }
     return pen;
 }
-}
+} // namespace
 
-RpmPlot::RpmPlot(QWidget *parent)
+RpmPlot::RpmPlot(QWidget* parent)
     : QWidget(parent)
 {
     setAccessibleName(tr("최근 30초 회전 속도 그래프"));
 }
 
-void RpmPlot::setSeries(const QJsonArray &values, const QString &source, bool scaleToValues)
+void RpmPlot::setSeries(const QJsonArray& values, const QString& source, bool scaleToValues)
 {
     series = values;
     sourceLabel = source;
@@ -54,7 +54,7 @@ void RpmPlot::setSeries(const QJsonArray &values, const QString &source, bool sc
     update();
 }
 
-void RpmPlot::paintEvent(QPaintEvent *)
+void RpmPlot::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -66,7 +66,7 @@ void RpmPlot::paintEvent(QPaintEvent *)
     const int lastIndex = qMax(1, int(series.size()) - 1);
     const auto point = [&](int index, double value) {
         return QPointF(plot.left() + index * plot.width() / lastIndex,
-                       plot.bottom() - (value - firstTick) * plot.height() / (lastTick - firstTick));
+            plot.bottom() - (value - firstTick) * plot.height() / (lastTick - firstTick));
     };
 
     painter.fillRect(plot, background);
@@ -74,8 +74,8 @@ void RpmPlot::paintEvent(QPaintEvent *)
         painter.setPen(grid);
         painter.drawLine(point(0, tick), point(lastIndex, tick));
         painter.setPen(muted);
-        painter.drawText(QRectF(0, point(0, tick).y() - 9, 38, 18),
-                         Qt::AlignRight | Qt::AlignVCenter, QString::number(tick));
+        painter.drawText(QRectF(0, point(0, tick).y() - 9, 38, 18), Qt::AlignRight | Qt::AlignVCenter,
+            QString::number(tick));
     }
 
     painter.save();
@@ -95,8 +95,7 @@ void RpmPlot::paintEvent(QPaintEvent *)
                 path.lineTo(position);
             } else {
                 path.moveTo(position);
-                const bool nextValid = index + 1 < series.size() &&
-                                       series.at(index + 1).toArray().at(channel).isDouble();
+                const bool nextValid = index + 1 < series.size() && series.at(index + 1).toArray().at(channel).isDouble();
                 if (!nextValid)
                     isolated.append(position);
             }
@@ -116,19 +115,17 @@ void RpmPlot::paintEvent(QPaintEvent *)
     painter.restore();
 
     painter.setPen(muted);
-    painter.drawText(QRectF(plot.left(), plot.bottom() + 3, 80, 22),
-                     Qt::AlignVCenter, tr("−30초"));
-    painter.drawText(QRectF(plot.right() - 80, plot.bottom() + 3, 80, 22),
-                     Qt::AlignRight | Qt::AlignVCenter, tr("현재"));
+    painter.drawText(QRectF(plot.left(), plot.bottom() + 3, 80, 22), Qt::AlignVCenter, tr("−30초"));
+    painter.drawText(QRectF(plot.right() - 80, plot.bottom() + 3, 80, 22), Qt::AlignRight | Qt::AlignVCenter,
+        tr("현재"));
 
-    const std::array<QString, 2> labels{sourceLabel, tr("목표 RPM")};
+    const std::array<QString, 2> labels { sourceLabel, tr("목표 RPM") };
     int right = width() - 16;
     for (int channel = 1; channel >= 0; --channel) {
         const int textWidth = painter.fontMetrics().horizontalAdvance(labels[channel]);
         right -= textWidth;
         painter.setPen(muted);
-        painter.drawText(QRect(right, 0, textWidth + 1, 28),
-                         Qt::AlignVCenter, labels[channel]);
+        painter.drawText(QRect(right, 0, textWidth + 1, 28), Qt::AlignVCenter, labels[channel]);
         painter.setPen(seriesPen(channel));
         painter.drawLine(right - 36, 14, right - 8, 14);
         right -= 56;
