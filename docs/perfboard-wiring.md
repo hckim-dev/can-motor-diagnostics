@@ -1,116 +1,212 @@
-# CAN DO 만능기판 배선 가이드
+# CAN DO 2장 만능기판 배선 가이드
 
-NUCLEO-F103RB, INA226, CAN 트랜시버를 연결하는 **신호·전원 분배 기판**으로 만능기판을 사용한다. MDD3A는 같은 받침판에 스페이서로 따로 고정하고, 모터 전류가 흐르는 6V 경로는 나사 단자와 절연 전선으로 짧게 연결한다. 5V와 6V의 양극은 각각 별도의 커넥터로 받는다.
+![18×29홀 만능기판 2장과 하네스 연결도](assets/perfboard-18x29.svg)
 
-## 배치와 전원 경로
+첨부 배치와 같은 **18×29홀, 2.54 mm 독립 패드 기판 2장** 기준이다. 부품면에서 각 기판의 왼쪽 위가 A1이다. 예를 들어 `2/F19`는 **2번 기판 F행 19열**이다. 납땜면에서는 좌우가 반전된다. 전원을 빼고 두 기판의 A1과 J6 1번을 양면에 표시한 뒤 작업한다.
 
-아래는 부품면에서 본 배치 예시다. 납땜면에서는 좌우가 반대로 보이므로 작업 전에 각 커넥터의 1번 핀을 양면에 표시한다.
+| 기판 | 기판에 납땜하는 부품 | 연결하는 장치 |
+|---|---|---|
+| **1번 · 전원·MCU·CAN** | WCMCU-230 6핀 헤더, 5V/CAN/Nucleo 하네스 단자, J6A, C2, CAN 기준선 점퍼 | NUCLEO-F103RB, WCMCU-230, 절연 USB-CAN, 제어 5V 공급기 |
+| **2번 · 엔코더·시험·구동 인터페이스** | SN74HC157N 또는 DIP 소켓, BOB-12009 헤더, R1~R13, C1, D1 및 하네스 단자 | Basys3, FIT0482, U200, MDD3A, REAL/TEST, 비상정지, 재투입 버튼, G2R-2 릴레이 |
+
+Nucleo·Basys3·Jetson과 케이스형 U200, MDD3A, 스위치·모터는 받침판/패널에 고정하고 기판의 납땜된 단자에 연결한다. 모터 6V 전류는 퓨즈·릴레이·U200·드라이버의 전용 배선으로 흐른다. PCB형 G2R-2의 비정규 간격 단자는 실제 단자도에 맞는 어댑터에 납땜해 고정한다. WCMCU-230은 기존에 확인한 실크 순서 기준이며 바디 간섭 시 핀명대로 짧은 하네스를 쓴다.
+
+## 1. J6 기판 간 13선 하네스
+
+왼쪽이 1번 핀이다. `J6A`와 `J6B`는 같은 핀 번호끼리 1:1로 잇는다. 13핀 키 커넥터가 없으면 7핀과 6핀으로 나누되 번호를 연속 표기한다. 두 기판의 5V와 3.3V는 J6로 전달되므로 2번 기판 외부 장치의 전원 출력은 역으로 연결하지 않는다.
+
+| J6 핀 | 1번 기판 J6A | 2번 기판 J6B | 신호 |
+|---|---|---|---|
+| 1 | N16 | B3 | `5V_CTRL` |
+| 2 | N17 | B4 | `3V3` |
+| 3 | N18 | B5 | `GND` |
+| 4 | N19 | B6 | `SCL` |
+| 5 | N20 | B7 | `SDA` |
+| 6 | N21 | B8 | `PWM_A` |
+| 7 | N22 | B9 | `PWM_B` |
+| 8 | N23 | B10 | `ENC_A` |
+| 9 | N24 | B11 | `ENC_B` |
+| 10 | N25 | B12 | `MODE` |
+| 11 | N26 | B13 | `ESTOP` |
+| 12 | N27 | B14 | `READY` |
+| 13 | N28 | B15 | `DIAG` |
+
+## 2. 납땜 부품과 커넥터 좌표
+
+표의 위치는 모두 **해당 기판 내부 좌표**다. 두 단자 부품은 표의 두 홀에 리드를 납땜한다. 단자 간격이 다르면 리드에 절연 튜브를 씌우고 실물 피치에 맞춰 연결한다.
+
+### 1번 기판
+
+| 기호 | 부품 | 홀 또는 범위 | 핀 순서 / 극성 |
+|---|---|---|---|
+| J1 | 5V 입력 | D11 · D12 | 5V+, GND |
+| J4 | WCMCU-230 | H3~H8 | 3V3, GND, CTX, CRX, CANH, CANL |
+| J5 | USB-CAN | D3 · D4 · D5 | CANH, CANL, CAN 기준선 |
+| JP1 | Nucleo 전원 | H11 · H12 · H13 | E5V, GND, Nucleo 3V3 출력 |
+| JP2 | Nucleo 신호 | K10~K21 | CAN_TX, CAN_RX, SCL, SDA, PWM_A, PWM_B, ENC_A, ENC_B, MODE, ESTOP, READY, DIAG |
+| J6A | 기판 2로 가는 13선 | N16~N28 | J6 하네스 표의 1~13번 |
+| TP1 | 논리 GND 분기 | Q12 | 논리 GND |
+| C2 | 470 µF · 5V 레일 | P5 · P7 | P5가 +, P7이 −. 470 µF, 5V보다 높은 정격 |
+| JP3 | CAN 기준선 점퍼 | Q3 · Q4 | 필요 시 절연 USB-CAN의 버스 측 GND 연결 |
+
+### 2번 기판
+
+| 기호 | 부품 | 홀 또는 범위 | 핀 순서 / 극성 |
+|---|---|---|---|
+| J6B | 기판 1에서 오는 13선 | B3~B15 | J6 하네스 표의 1~13번 |
+| J8 | Basys3 | B24~B28 | JA1, JA2, JB1, JB2, JA5(GND) |
+| U1 | SN74HC157N  /  홈 ← | C16~C23, F16~F23 | F16~F23 = 1~8번, C23~C16 = 9~16번. 홈 왼쪽 |
+| U2 | BOB-12009  /  HV 위 | F3~F8, J3~J8 | F3~F8 = HV1 / HV2 / HV / GND / HV3 / HV4. J3~J8 = LV1 / LV2 / LV / GND / LV3 / LV4 |
+| J7 | FIT0482 엔코더 | N3~N6 | 엔코더 5V, GND, A, B |
+| J2 | U200 HOST | N9~N12 | HOST_5V, HOST_GND, SCL, SDA |
+| J9 | 모드·비상정지 상태 | N25 · N26 · N27 | MODE 접점 신호, ESTOP NC2 상태, GND |
+| J10 | 차단·재투입 코일 제어 | Q3~Q7 | 5V, NC1 통과, SAFE5, 코일+, 논리 GND |
+| J3 | MDD3A 제어 | Q16~Q20 | M1A, M1B, GND, M2A(GND), M2B(GND) |
+| TP2 | GND 분기 | G23 | MUX·FPGA GND 분기 |
+| C1 | 100 nF | C14 · D14 | 3V3, GND |
+| D1 | 1N4007 | P10 · P14 | P10이 띠(캐소드, 코일+), P14가 애노드(GND) |
+| R1 | 1 kΩ | H16 · K16 | LV_A, REAL_A |
+| R2 | 1 kΩ | H18 · K18 | LV_B, REAL_B |
+| R3 | 1 kΩ | H20 · K20 | FPGA_A, TEST_A |
+| R4 | 1 kΩ | H22 · K22 | FPGA_B, TEST_B |
+| R5 | 10 kΩ | I24 · L24 | TEST_A, GND |
+| R6 | 10 kΩ | I26 · L26 | TEST_B, GND |
+| R7 | 10 kΩ | I28 · L28 | MODE, 3V3 |
+| R8 | 1 kΩ | H11 · K11 | 5V_CTRL, MODE_5V |
+| R9 | 1 kΩ | H13 · K13 | 5V_CTRL, ESTOP_5V |
+| R10 | 1 kΩ | M16 · M19 | PWM_A, M1A |
+| R11 | 1 kΩ | M21 · M24 | PWM_B, M1B |
+| R12 | 10 kΩ | O16 · O19 | M1A, GND |
+| R13 | 10 kΩ | O21 · O24 | M1B, GND |
+
+SN74HC157N의 F16은 1번 `SEL`이다. F17/F20에 실제 A/B, F18/F21에 FPGA A/B를 연결한다. **F19(4번) → J6 핀 8 → PB6**, **F22(7번) → J6 핀 9 → PB7**이다. F23(8번)과 C17(15번 `/G`)은 GND, C16(16번)은 3.3V다. C1을 U1 옆에 붙이고 C14–C16 및 D14–F23 배선을 짧게 한다. [TI SN74HC157 데이터시트](https://www.ti.com/lit/ds/symlink/sn74hc157.pdf)
+
+BOB-12009의 핀 행 간격은 10.16 mm다. F행을 HV, J행을 LV로 향하게 놓는다. HV에는 5V, LV에는 3.3V를 공급한다. 부품 실크가 다른 호환품은 실크 이름별로 배선한다. [SparkFun 보드 원본](https://github.com/sparkfun/Logic_Level_Bidirectional/tree/master/Hardware)
+
+## 3. 납땜면 점퍼선
+
+**각 줄의 ↔ 한 쌍마다 절연 점퍼선 한 가닥을 납땜한다.** 표의 좌표는 부품면 기준이다. 같은 전원·GND 행 안의 여러 점퍼는 한 네트를 이룬다. 그림에서 점퍼가 가로지르는 다른 홀에는 해당 선을 납땜하지 않는다. R·C·D 양단은 **2절에 적힌 부품**으로 연결한다.
+
+### 1번 기판
+
+| 네트 | 납땜할 홀 쌍 |
+|---|---|
+| `5V_CTRL` | D11 ↔ H11 · H11 ↔ N16 · N16 ↔ P5 |
+| `GND` | D12 ↔ H12 · H12 ↔ Q12 · Q12 ↔ N18 · H12 ↔ H4 · Q12 ↔ P7 · P7 ↔ Q4 |
+| `3V3` | H3 ↔ H13 · H13 ↔ N17 |
+| `CAN_TX` | H5 ↔ K10 |
+| `CAN_RX` | H6 ↔ K11 |
+| `CANH` | H7 ↔ D3 |
+| `CANL` | H8 ↔ D4 |
+| `CAN_REF` | D5 ↔ Q3 |
+| `SCL` | K12 ↔ N19 |
+| `SDA` | K13 ↔ N20 |
+| `PWM_A` | K14 ↔ N21 |
+| `PWM_B` | K15 ↔ N22 |
+| `ENC_A` | K16 ↔ N23 |
+| `ENC_B` | K17 ↔ N24 |
+| `MODE` | K18 ↔ N25 |
+| `ESTOP` | K19 ↔ N26 |
+| `READY` | K20 ↔ N27 |
+| `DIAG` | K21 ↔ N28 |
+
+### 2번 기판
+
+| 네트 | 납땜할 홀 쌍 |
+|---|---|
+| `5V_CTRL` | B3 ↔ F5 · F5 ↔ H11 · H11 ↔ H13 · H13 ↔ N9 · N9 ↔ N3 · N3 ↔ Q3 |
+| `3V3` | B4 ↔ J5 · J5 ↔ C14 · C14 ↔ C16 · C16 ↔ L28 |
+| `GND` | B5 ↔ D14 · D14 ↔ F23 · F23 ↔ C22 · C22 ↔ C21 · C21 ↔ C19 · C19 ↔ C18 · C18 ↔ C17 · F23 ↔ G23 · G23 ↔ B28 · G23 ↔ L24 · L24 ↔ L26 · L26 ↔ N27 · B5 ↔ F6 · F6 ↔ J6 · J6 ↔ N4 · N4 ↔ N10 · N10 ↔ Q18 · Q18 ↔ Q19 · Q19 ↔ Q20 · Q20 ↔ O24 · Q18 ↔ O19 · B5 ↔ Q7 · Q7 ↔ P14 |
+| `SCL` | B6 ↔ N11 |
+| `SDA` | B7 ↔ N12 |
+| `PWM_A` | B8 ↔ M16 |
+| `PWM_B` | B9 ↔ M21 |
+| `ENC_A` | B10 ↔ F19 |
+| `ENC_B` | B11 ↔ F22 |
+| `MODE` | B12 ↔ F16 · F16 ↔ J7 · J7 ↔ I28 |
+| `ESTOP` | B13 ↔ J8 |
+| `READY` | B14 ↔ B26 |
+| `DIAG` | B15 ↔ B27 |
+| `FPGA_A` | B24 ↔ H20 |
+| `FPGA_B` | B25 ↔ H22 |
+| `REAL_A` | F17 ↔ K16 |
+| `TEST_A` | F18 ↔ K20 · K20 ↔ I24 |
+| `REAL_B` | F20 ↔ K18 |
+| `TEST_B` | F21 ↔ K22 · K22 ↔ I26 |
+| `RAW_A` | F3 ↔ N5 |
+| `RAW_B` | F4 ↔ N6 |
+| `MODE_5V` | F7 ↔ K11 · K11 ↔ N25 |
+| `ESTOP_5V` | F8 ↔ K13 · K13 ↔ N26 |
+| `LV_A` | J3 ↔ H16 |
+| `LV_B` | J4 ↔ H18 |
+| `COIL_PLUS` | Q6 ↔ P10 |
+| `M1A` | Q16 ↔ O16 · O16 ↔ M19 |
+| `M1B` | Q17 ↔ O21 · O21 ↔ M24 |
+
+- **U1 미사용 핀** — C18·C19·C21·C22는 위 표대로 GND다. 9번 C23 및 12번 C20은 개방한다.
+- **조건부 CAN 기준선** — USB-CAN 사양상 필요한 경우에만 1번 기판 JP3의 Q3–Q4에 점퍼를 꽂는다. CANH/L은 한 쌍으로 배선하고 두 끝 노드의 종단 설정을 확인한다. 절연형 USB-CAN의 버스 측 GND 표기를 사용한다.
+
+## 4. 외부 하네스
+
+### 1번 기판 · MCU와 CAN
+
+| 커넥터 | 홀 | 연결 대상 |
+|---|---|---|
+| J1 | D11 / D12 | 제어 5V 공급기 + / −. 5V 쪽 퓨즈와 역삽입 방지 단자를 사용 |
+| JP1 | H11 / H12 / H13 | Nucleo E5V CN7-6 / GND CN7-8 / 3V3 CN7-16 |
+| JP2 CAN | K10 / K11 | PA12 CN10-12 / PA11 CN10-14 |
+| JP2 I²C | K12 / K13 | PB10 CN10-25 / PB11 CN10-18 |
+| JP2 PWM | K14 / K15 | PA8 CN10-23 / PA9 CN10-21 |
+| JP2 엔코더 | K16 / K17 | PB6 CN10-17 / PB7 CN7-21 |
+| JP2 모드·비상정지 | K18 / K19 | MODE → PC2 CN7-35 / ESTOP → PC3 CN7-37 **후보** |
+| JP2 시험 GPIO | K20 / K21 | READY ← PC0 CN7-38 **후보** / DIAG ← PC1 CN7-36 **후보** |
+| J4 | H3~H8 | WCMCU-230 실물 순서 3V3, GND, CTX, CRX, CANH, CANL |
+| J5 | D3 / D4 / D5 | USB-CAN CANH / CANL / 버스 측 GND(필요 시) |
+
+I²C와 PWM은 기존 만능기판 문서의 배정안이다. 기존 펌웨어의 핀이 다르면 JP2 하네스를 펌웨어 핀에 맞춘다. READY·DIAG는 실물 Nucleo의 CN7-38/36에 PC0/PC1이 나오는지 솔더 브리지와 연속성을 확인한다. ESTOP 후보는 CubeMX 배정이 확정될 때 연결한다. 외부 E5V를 사용할 때 실물 MB1136 보드에서 JP5 E5V 위치 및 JP1 상태를 확인한다. ST-LINK USB를 함께 쓸 때 E5V를 먼저 인가한다. [ST UM1724](https://www.st.com/resource/en/user_manual/dm00105823-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf)
+
+### 2번 기판 · MUX 입력과 장치
+
+| 커넥터 | 홀 순서 | 상대 단자 |
+|---|---|---|
+| J7 · 모터 엔코더 | N3, N4, N5, N6 | FIT0482 엔코더 5V, GND, A, B. 실물 커넥터 핀도와 대조 |
+| J8 · FPGA | B24, B25, B26, B27, B28 | Basys3 JA1, JA2, JB1, JB2, JA5 GND. JA/JB 전원핀은 비워 둔다 |
+| J2 · INA226 HOST | N9, N10, N11, N12 | U200 PORT.A **빨강 5V**, 검정 GND, 흰색 SCL, 노랑 SDA |
+| J3 · MDD3A 제어 | Q16, Q17, Q18, Q19, Q20 | **제어 헤더** M1A, M1B, GND, M2A, M2B. 드라이버 5V0 출력은 개방 |
+| J9 · 접점 상태 | N25 ↔ N27 / N26 ↔ N27 | REAL 셀렉터의 상태용 접점 / 비상정지 NC2 접점. 둘 다 해당 접점이 닫힐 때 상태 노드를 GND로 당긴다 |
+
+U200의 HOST 전원은 **5V**이며 I²C HOST 쪽 풀업은 내부 3.3V다. U200 센서 측 `PGND`는 모터 전원 음극, HOST GND는 논리 측이다. 실물 모듈이 U200인지 확인하고 커넥터 실크를 따른다. [M5Stack U200 사양 및 회로도](https://docs.m5stack.com/en/unit/Unit_INA226-10A)
+
+Basys3 **J4 Micro-USB ↔ Jetson USB**와 **USB-CAN 어댑터 ↔ Jetson USB**는 각 장치의 USB 케이블로 연결한다. Basys3의 A/B와 READY/DIAG를 옮기는 J8은 별도 하네스다. 근거는 [FPGA 구현 스펙 v1.4 배선표](FPGA_구현_스펙_v1.4.md#2-외부-인터페이스와-배선)다. [Basys3 매뉴얼](https://digilent.com/reference/_media/basys3:%20basys3_rm.pdf)
+
+### 2번 기판 · REAL/TEST, 비상정지 및 재투입
+
+| 부품 | 납땜 단자에 연결 | 동작 |
+|---|---|---|
+| 비상정지 NC1 | Q3 ↔ Q4 | 정상 상태에서 코일 허가 경로를 통과시키고, 눌리거나 단선되면 개방 |
+| REAL/TEST 셀렉터 전원 허가용 접점 | Q4 ↔ Q5 | REAL에서만 닫힌다. J9의 모드 상태용 접점과 전기적으로 분리된 접점을 사용 |
+| 청색 재투입 버튼 NO | Q5 ↔ Q6 | 누르면 릴레이 코일을 인가 |
+| G2R-2 보조 COM/NO | COM → Q5, NO → Q6 | 청색 버튼과 병렬 자기유지 |
+| G2R-2 코일 | 코일+ → Q6, 코일− → Q7 | D1의 띠는 Q6 쪽, 반대쪽은 Q7 쪽. 코일 하네스는 짧게 배선 |
+| G2R-2 주 COM/NO | 6V 퓨즈 출력 → COM, NO → U200 `VCC_IN` | 모터 전원선은 별도 절연 배선으로 연결 |
+
+J9의 MODE는 **REAL에서 LOW**, TEST에서 HIGH다. Q5의 SAFE5는 NC1과 REAL 접점이 모두 닫혀야 공급된다. 비상정지·TEST 전환으로 코일 전원이 끊긴 뒤 REAL로 복귀하면 청색 버튼으로 재투입한다. G2R-2 DC5는 제조사 하부 단자도와 무전원 도통으로 코일·COM·NO를 식별한 뒤 연결한다. [Omron G2R PCB 릴레이 데이터시트](https://files.omron.eu/downloads/latest/datasheet/en/k013_g2r_pcb_power_relay_datasheet_en.pdf)
+
+## 5. 기판 밖 6V 전력 하네스
 
 ```text
-만능기판 · 부품면
- ┌─────────────────────────────────────────────────┐
- │ J1 5V 입력         Nucleo 연결                 │
- │ J5 CAN      J4 트랜시버   J2 I²C     J3 PWM ────┼── MDD3A 제어 입력
- │ CANH/L/GND*                └───────────────┐    │
- └────────────────────────────────────────────┼────┘
-                                              │ SDA/SCL/VCC/GND
- 6V + → 퓨즈 → 기존 차단 접점 → INA226 션트 → VB+    M1A/M1B → 모터
- 6V − ────────────────────────────────────→ VB−
-        └─ 짧은 GND 분기 → 논리 GND*
+6V+ → 퓨즈 → G2R-2 주 COM/NO → U200 VCC_IN → U200 VCC_OUT → MDD3A VB+
+6V− ──────────────────────────┬→ U200 PGND
+                              └→ MDD3A VB−/GND
+MDD3A 모터 출력 M1A/M1B ─────────→ FIT0482 모터 전원 2선
 ```
 
-- **5V 경로** — 5V 공급기 +를 Nucleo E5V(CN7-6), −를 GND(CN7-8)에 연결한다. MB1136 보드의 외부 E5V 설정은 JP5 2–3, JP1 제거다. 실물 리비전의 실크와 매뉴얼을 대조한다. ST-LINK USB를 함께 쓰면 E5V를 먼저 인가하고 USB를 연결한다. [ST UM1724](https://www.st.com/resource/en/user_manual/dm00105823-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf)
-- **6V 경로** — 공급기 +에서 기존 퓨즈·비상정지 차단 접점을 거쳐 INA226 모듈의 션트 상류로 들어가고, 션트 하류에서 MDD3A VB+로 나간다. 공급기 −는 MDD3A VB−로 직접 돌아간다. 모듈에 INPUT−/OUTPUT−가 있다면 제품 배선도로 두 단자가 공통 리턴인지 확인한다. 모듈에 IN+/IN−만 있다면 두 단자는 션트 양 끝이다. **이 경우 IN−는 6V 음극이 아니라 VB+로 가는 션트 하류다.** [TI INA226 데이터시트](https://www.ti.com/lit/ds/symlink/ina226.pdf)
-- **GND 분기** — 공급기 두 대의 출력 절연 및 보호접지 결선, USB를 통한 접지 경로를 확인한 뒤 공통 접지를 허용하는 구성에서 6V 음극 분배점과 논리 GND를 연결한다. 6V 리턴을 Nucleo 헤더나 만능기판 신호 패드에 직렬로 통과시키지 않는다. 5V+와 6V+는 물리적으로 떨어뜨려 둔다.
-- **기구 고정** — INA226의 션트 단자와 MDD3A 전력 단자는 드라이버 근처에 고정한다. 6V·모터선은 예상 기동·스톨 전류와 퓨즈에 맞춰 단자·전선·션트 정격을 선정한다. 만능기판의 개별 패드를 납땜으로 이어 전력선을 만들지 않는다. 전원선과 모터선은 당김 방지 클램프로 고정한다.
+470 µF 보완 콘덴서를 설치할 경우 드라이버 전원 단자 가까이에서 +를 VB+, −를 VB−에 연결한다. MDD3A의 제어 GND와 전력 리턴은 실물 드라이버 내부 도통을 확인한다. 외부 공급기·USB 접지와 중복 경로를 확인하고 추가 접지 브리지의 필요 여부를 판단한다. **모터의 6V 음극 리턴은 공급기에서 드라이버 전력 단자로 직접 배선한다.** 모터 출력 나사 단자와 PWM 제어 헤더는 위치와 실크를 대조한다. [Cytron MDD3A 연결 가이드](https://sg.cytron.io/tutorial/getting-started-mdd3a-makerdrive-motor-driver-using-arduino)
 
-## 커넥터별 결선표
+## 6. 조립 확인 순서
 
-### 18×29홀 만능기판 배치
-
-![18×29홀 만능기판 부품면과 커넥터별 홀 좌표](assets/perfboard-18x29.svg)
-
-29홀 방향을 가로로 둔다. **부품면**에서 왼쪽 위가 A1이고, 열은 왼쪽에서 오른쪽으로 1~29, 행은 위에서 아래로 A~R이다. 아래 좌표는 **독립 패드형 기판과 2.54mm 간격의 하네스용 핀 헤더** 기준이다. Nucleo·INA226·트랜시버·MDD3A는 하네스로 연결한다. 모듈을 기판에 직접 고정할 때는 실물 치수와 커넥터 피치를 먼저 맞춰 본다.
-
-```text
-             왼쪽 · CAN          중앙 · Nucleo             오른쪽 · I²C / PWM
- A~C        장착 여유           장착 여유                  장착 여유
- D          J5 CAN 버스         J1 5V 입력
- H          J4 트랜시버          MCU 전원 헤더             J2 INA226
- K                               MCU 신호 헤더
- N                                                         J3 MDD3A 제어
- Q                               논리 GND 분배점
- R          장착 여유                                      장착 여유
-```
-
-| 커넥터 | 위치와 핀 순서 |
-|---|---|
-| J1 · 5V 입력 | D11 = 5V+, D12 = GND |
-| MCU 전원 헤더 | H11 = E5V, H12 = GND, H13 = 3V3 |
-| MCU 신호 헤더 | K10 = CAN_TX, K11 = CAN_RX, K12 = SCL, K13 = SDA, K14 = PWM_A, K15 = PWM_B |
-| J4 · WCMCU-230 하네스 | H3 = 3V3, H4 = GND, H5 = CTX, H6 = CRX, H7 = CANH, H8 = CANL |
-| J5 · USB-CAN 방향 | D3 = CANH, D4 = CANL, D5 = CAN_GND(필요 시) |
-| J2 · INA226 논리 하네스 | H21 = VCC, H22 = GND, H23 = SCL, H24 = SDA |
-| J3 · MDD3A 제어 하네스 | N22 = PWM_A, N23 = PWM_B, N24 = GND |
-| 논리 GND 분배 | Q12 = 논리 GND, Q13 = 6V 음극 분기용 접점(공통 접지가 가능한 구성에서만 사용) |
-
-**납땜면 연결표**의 좌표는 부품면 이름을 그대로 쓴다. 기판을 좌우로 뒤집으면 A1이 오른쪽 위로 가므로, 커넥터의 첫 핀을 양면에 표시한 뒤 연결한다. 신호선이 교차하는 곳에는 절연 전선을 쓴다.
-
-| 네트 | 연결할 홀 |
-|---|---|
-| 5V 입력 → E5V | D11 ↔ H11 |
-| INA226 논리 전원 | H13 ↔ H21 |
-| 논리 GND | D12, H12, H4, H22, N24를 Q12 공통점에 연결 |
-| CAN TXD / RXD | K10 ↔ H5 / K11 ↔ H6 |
-| CANH / CANL | H7 ↔ D3 / H8 ↔ D4, 두 선을 함께 짧게 배선 |
-| I²C SCL / SDA | K12 ↔ H23 / K13 ↔ H24 |
-| PWM A / B | K14 ↔ N22 / K15 ↔ N23 |
-| 조건부 GND | 공통 접지 허용 시 Q12 ↔ Q13을 잇고 Q13에서 6V 음극 분배점으로 연결. USB-CAN 버스 기준선이 필요한 경우 D5 ↔ Q12 |
-| WCMCU-230 전원 | H3 ↔ H13(3.3V). D11(5V)과 연결하지 않음 |
-
-J4의 H3~H8은 사용자가 확인한 실물 순서인 **3V3 → GND → CTX → CRX → CANH → CANL**에 맞췄다. 하네스를 연결할 때 각 핀의 실크를 대조한다. 직접 장착하려면 실물 헤더의 피치와 배치도 대조한다. [TI SN65HVD230 데이터시트](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf)
-
-J5에서 USB-CAN까지 CANH/L은 트위스트 페어로 묶고 왼쪽으로 뺀다. INA226 션트·6V 단자·MDD3A·모터 연결은 기판 오른쪽 바깥에 배치한다. J3의 GND는 제어 신호 기준이며, 6V 전류의 직접 리턴은 공급기 음극과 MDD3A VB− 사이 전선이다. CAN 종단은 모듈과 USB-CAN의 기존 구성부터 확인한다. 커넥터를 끼우기 전에 연결표의 각 쌍에 연속성이 있고 인접 패드끼리 단락이 없는지 멀티미터로 확인한다.
-
-### NUCLEO-F103RB 핀 배정안
-
-저장소에 모터 STM32 핀을 확인할 펌웨어 설정 파일이 없으므로, 아래는 **새 배선에 사용할 핀 배정안**이다. 이미 동작 중인 펌웨어가 있으면 그 설정에 맞춰 신호 행을 바꾼다. 새로 설정할 때는 CAN과 TIM1의 기본 핀을 사용하고 I²C는 I2C2로 설정한다. 기존 TIM4 엔코더 PB6/PB7과 겹치지 않는다. 핀 번호는 Nucleo의 **Morpho 커넥터 번호**다. [ST Nucleo 핀 배치](https://www.st.com/resource/en/user_manual/dm00105823-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf) · [STM32F103RB 데이터시트](https://www.st.com/resource/en/datasheet/stm32f103rb.pdf)
-
-| 기능 | Nucleo 핀 | 연결할 상대 단자 |
-|---|---|---|
-| 5V 입력 | E5V · CN7-6 | 5V 공급기 + |
-| 공통 기준 | GND · CN7-8 | 논리 GND 분배점 |
-| INA226 전원 | 3V3 · CN7-16 | 3.3V 공급을 지원하는 INA226 모듈의 VCC |
-| INA226 SCL | PB10 · CN10-25 | SCL |
-| INA226 SDA | PB11 · CN10-18 | SDA |
-| 모터 PWM A | PA8 · CN10-23 | MDD3A 제어 헤더 M1A |
-| 모터 PWM B | PA9 · CN10-21 | MDD3A 제어 헤더 M1B |
-| CAN 송신 | PA12 · CN10-12 | CAN 트랜시버 TXD |
-| CAN 수신 | PA11 · CN10-14 | CAN 트랜시버 RXD |
-| 기존 엔코더 | PB6 · CN10-17 / PB7 · CN7-21 | 기존 REAL/TEST MUX의 A/B 출력 |
-
-### 모듈과 전력 단자
-
-| 커넥터 예시 | 출발 → 도착 | 작업 전 확인 |
-|---|---|---|
-| J1 · 5V 2핀 | 5V+/− → E5V/GND | 6V 커넥터와 다른 키 또는 명확한 표시 |
-| J2 · I²C 4핀 | Nucleo의 3V3/GND/SDA/SCL → INA226 논리 VCC/GND/SDA/SCL | 모듈이 3.3V 공급을 지원하고 SDA/SCL 풀업이 3.3V에 연결되는지 확인. 6V 션트 경로와 논리 VCC는 분리 |
-| J3 · PWM 3핀 | Nucleo PWM_A/PWM_B/GND → MDD3A **제어 헤더** M1A/M1B/GND | 펌웨어 핀 대조. MDD3A의 5V0은 출력이므로 외부 5V와 연결하지 않음 |
-| J4 · WCMCU-230 | Nucleo CAN_TX → CTX, CRX → CAN_RX, 3.3V/GND → 모듈 3V3/GND | 실물 실크와 MCU의 CAN 핀·remap 설정을 확인 |
-| J5 · CAN 버스 3핀 | CANH → H, CANL → L, 필요 시 CAN_GND → 버스 측 GND | USB-CAN 모델의 절연 및 GND 단자 역할 확인 |
-| J6 · 모터 전력 2핀 | MDD3A **나사 출력 단자** M1A/M1B → FIT0482 모터 전원선 두 가닥 | 제어 헤더와 동일한 실크가 있으므로 단자 위치로 구분. 모터 단자를 GND에 직결하지 않음 |
-
-INA226 모듈의 별도 VBUS 단자가 노출되어 있다면 드라이버 공급 전압을 읽도록 데이터시트와 모듈 회로도를 대조해 션트 하류(VB+)에 연결한다. 내부에 이미 연결되어 있으면 연결 위치를 확인해 기록한다. PWM이 걸린 모터 출력 대신 VB+에서 공급 전압을 측정하며, 션트로 읽는 전류는 드라이버 공급 경로의 전류다. [TI INA226 데이터시트](https://www.ti.com/lit/ds/symlink/ina226.pdf)
-
-MDD3A는 두 PWM 입력으로 한 채널을 제어한다. 기존 제어 펌웨어에 맞춰 두 입력을 배선하고, 첫 구동 전 리셋·정지에서 양쪽 입력이 LOW인지 확인한다. 엔코더 전원·GND·A/B는 기존 커넥터와 REAL/TEST 선택 경로를 유지하고 모터 두 가닥과 따로 묶는다. INA226 I²C와 CAN은 실제 설정 핀을 확인한 뒤 납땜한다. [Cytron MDD3A 연결 가이드](https://www.cytron.io/tutorial/getting-started-mdd3a-makerdrive-motor-driver-using-arduino) · [DFRobot FIT0482 사양](https://www.dfrobot.com/product-1432.html) · [기존 REAL/TEST 시험 구성](FPGA_구현_스펙_v1.4.md)
-
-CANH/CANL은 트위스트 페어로 기판 가장자리에서 빼고, 모터선 두 가닥도 꼬아서 다른 쪽 가장자리로 뺀다. 두 노드만 양 끝에 위치하면 트랜시버 쪽과 USB-CAN 쪽에서 각각 120Ω을 활성화한다. 전원을 모두 끈 상태에서 H–L 사이를 재면 두 종단이 병렬이므로 약 60Ω이 기대값이다. 절연형 USB-CAN은 제품이 지정한 버스 측 기준 단자만 사용하고 USB 실드나 Jetson 쪽 접지로 절연을 우회하지 않는다. Jetson은 전용 어댑터를 사용한다.
-
-## 처음 전원을 넣는 순서
-
-1. **전원 분리** — 기판 양면의 핀 번호, 5V/6V 극성, 납땜 브리지와 CAN 종단을 확인한다. 션트의 양 끝은 원래 저저항이다. 션트 상류·하류가 6V 음극에 단락됐는지 별도로 확인한다.
-2. **5V만 인가** — 처음에는 PWM 커넥터를 MDD3A에서 분리한다. Nucleo E5V·3.3V와 모듈 전압, INA226 주소 응답과 Jetson CAN 수신을 확인한다. MCU 쪽 PWM 두 선이 리셋·정지 상태에서 LOW인지 확인한다.
-3. **모터를 뺀 상태로 6V 인가** — 전류 제한을 설정한 공급기로 VB+–VB−의 극성·전압을 확인한다. 전원을 끄고 PWM 하네스를 연결한 뒤 모터를 분리한 상태로 두 전원을 인가한다. 비상정지 시 VB+ 하강과 PWM LOW를 확인하고, 차단된 드라이버에 PWM을 통해 전원이 유입되지 않는지 확인한다. 전원 재투입 후 새 시작 명령 전까지 PWM은 LOW여야 한다.
-4. **전원을 끄고 모터 연결** — 모터·휠을 고정한 뒤 낮은 듀티에서 짧게 구동한다. 방향·RPM·전류 부호를 확인하고 무부하 기동 시 VB+와 5V/3.3V가 유지되는지 살핀다. 정지 시 VB+ 상승이나 공급기 보호 동작이 관찰되면 부하를 늘리기 전에 전원과 드라이버 구성을 점검한다.
-
-납땜 전 실물에서 확정할 항목은 INA226 모듈 단자도·션트 정격, CAN 트랜시버 전원과 로직 레벨, USB-CAN 절연·종단, Nucleo의 PWM·I²C·CAN 핀이다.
+1. 전원을 분리한 상태에서 J6 13선이 번호대로 이어지는지, 5V·3V3·GND가 단락되지 않았는지, MUX·C2·D1 방향과 R값을 확인한다.
+2. 모터와 6V를 분리한 채 5V만 인가한다. U200 HOST 5V, U1 VCC 3.3V, MODE의 REAL/TEST 전압과 Nucleo의 PWM 초기 LOW를 확인한다.
+3. 전류 제한을 걸고 모터를 분리한 채 6V를 인가한다. REAL에서 재투입하면 VB+가 올라가고, TEST 또는 비상정지에서 VB+가 내려가는지 실측한다.
+4. 모터 전원 OFF에서 TEST를 실행해 U1 4번·7번과 Nucleo PB6·PB7에 FPGA A/B가 들어가는지 확인한다. REAL·TEST 전환과 READY·DIAG는 배선과 펌웨어를 대조한다.
+5. 모터를 고정하고 전원을 끈 상태에서 하네스를 연결한다. 낮은 듀티에서 방향·RPM·전류를 대조한다.
