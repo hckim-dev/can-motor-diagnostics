@@ -502,12 +502,12 @@ void MainWindow::renderSample()
         if (tcpObserver && status == "OFFLINE") return tr("끊김");
         return tr("미확인");
     };
-    const std::array<QString, 5> serviceNames{QStringLiteral("Jetson"), QStringLiteral("STM32"),
-                                              QStringLiteral("FPGA"), tr("기록"), QStringLiteral("AI")};
-    std::array<QString, 5> serviceValues{
+    const std::array<QString, 4> serviceNames{QStringLiteral("Jetson"), QStringLiteral("STM32"),
+                                              QStringLiteral("FPGA"), tr("기록")};
+    std::array<QString, 4> serviceValues{
         lost ? tr("끊김") : tr("연결"),
         lost || reconnecting ? tr("미확인") : stale ? tr("만료") : tr("수신 중"),
-        serviceState("fpga"), serviceState("log"), serviceState("ai")
+        serviceState("fpga"), serviceState("log")
     };
     if (tcpObserver) {
         switch (tcpState) {
@@ -524,7 +524,6 @@ void MainWindow::renderSample()
         const auto reasons = sample.value("service_reasons").toObject();
         serviceLabels[2]->setToolTip(reasons.value("fpga").toString());
         serviceLabels[3]->setToolTip(reasons.value("log").toString());
-        serviceLabels[4]->setToolTip(reasons.value("ai").toString());
     }
     for (size_t index = 0; index < serviceLabels.size(); ++index) {
         const auto &value = serviceValues[index];

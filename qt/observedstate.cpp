@@ -1,9 +1,12 @@
 #include "observedstate.h"
 
+#include <QStringList>
+
 namespace {
 constexpr int graphIntervalMs = 500;
 constexpr int graphPoints = 61;
 constexpr int historyLimit = 100;
+const QStringList serviceNames{QStringLiteral("can"), QStringLiteral("fpga"), QStringLiteral("log")};
 
 QJsonValue millisecondValue(const QJsonValue &microseconds)
 {
@@ -61,7 +64,13 @@ bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64
 {
     if (type == "snapshot") {
         snapshot = data;
-        services = data.value("services").toObject();
+        services = {};
+        const auto snapshotServices = data.value("services").toObject();
+        for (const auto &name : serviceNames) {
+            const auto status = snapshotServices.value(name);
+            if (status.isString())
+                services.insert(name, status);
+        }
         const auto test = data.value("test").toObject();
         if (!matchesVerdict(verdictContext, test)) {
             // A verdict can arrive just before a snapshot introduces its run.
@@ -83,8 +92,7 @@ bool ObservedState::receive(const QString &type, const QJsonObject &data, qint64
     }
     if (type == "service") {
         const QString name = data.value("name").toString();
-        const bool knownService = name == "can" || name == "fpga" || name == "log" || name == "ai";
-        if (!knownService || !data.value("status").isString())
+        if (!serviceNames.contains(name) || !data.value("status").isString())
             return false;
         serviceDetails.insert(name, data);
         if (snapshot.isEmpty())

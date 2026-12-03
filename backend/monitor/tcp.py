@@ -56,7 +56,6 @@ class MonitorView:
                     and (not age_logging or elapsed_ns < STATE_LIFETIME)
                     else "DEGRADED"
                 ),
-                "ai": "DISABLED",
             },
         }
 

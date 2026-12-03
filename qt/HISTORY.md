@@ -2,6 +2,12 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-03 · AI 상태 표시 및 송신 제거
+
+- **담당·근거** — Qt·Backend 통신 범위. [서비스 메시지 규격](../docs/protocol.md#qt와-backend)
+- **판단과 변경** — Qt 오프라인·TCP 화면에서 AI 배지를 없애고 CAN·FPGA·기록 상태만 처리한다. Backend 목업과 통합 모니터의 스냅샷·서비스 이벤트에서 AI 상태를 제거하고 예제와 규격 문서를 맞췄다.
+- **검증** — Windows Qt 6.12.1 빌드·회귀 검증을 통과했다. 변경 전후 목업에 새 Qt로 연결해 시험 준비와 `TEST_ARMED`를 확인했다. WSL Linux 파일시스템에서 Backend 197개 테스트를 통과했고, 독립 목업 검사에서 첫 스냅샷, 10Hz 전송, 재접속을 확인했다.
+
 ## 2026-12-01 · 구현 5단계 Jetson 통신 확인
 
 - **환경** — NVIDIA Jetson Orin Nano의 aarch64·Python 3.10.12와 Windows Qt 6.12.1 Desktop Kit에서 기준 커밋 `f35e77f`를 대조했다.

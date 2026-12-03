@@ -45,7 +45,7 @@ SNAPSHOT = {
         "controls_ready": None,
     },
     "test": {"run_id": None, "scenario_id": None, "status": "IDLE", "reason": None},
-    "services": {"can": "OK", "fpga": "OFFLINE", "log": "OK", "ai": "DISABLED"},
+    "services": {"can": "OK", "fpga": "OFFLINE", "log": "OK"},
 }
 
 

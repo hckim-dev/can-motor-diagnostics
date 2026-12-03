@@ -44,7 +44,7 @@ QJsonObject snapshot(int actualRpm, const QString &link = "fresh",
                 {"target_rpm", 300}, {"current_ma", QJsonValue()}, {"bus_mv", 12234},
                 {"sample_mode", sampleMode}, {"synthetic", sampleMode == "TEST"}}}}},
         {"operator", QJsonObject{{"link", "fresh"}, {"estop_active", false}}},
-        {"services", QJsonObject{{"fpga", "OK"}, {"can", "OK"}, {"log", "OK"}, {"ai", "DISABLED"}}},
+        {"services", QJsonObject{{"fpga", "OK"}, {"can", "OK"}, {"log", "OK"}}},
         {"test", QJsonObject{{"run_id", run}, {"scenario_id", 2}, {"status", status}, {"reason", "대기"}}}
     };
 }
@@ -132,6 +132,7 @@ void TcpDashboardCheck::framesAndRecovery()
     for (const char *name : {"primary", "stop", "reset"})
         QVERIFY(!window.findChild<QPushButton *>(name)->isEnabled());
     QVERIFY(window.findChild<QComboBox *>("sceneSelector")->isHidden());
+    QVERIFY(!window.findChild<QLabel *>("service4"));
 
     const auto first = hello() + packet("snapshot", 1, snapshot(0));
     const auto split = first.indexOf(QByteArray("대기")) + 1;
@@ -290,6 +291,14 @@ void TcpDashboardCheck::frameLimitsAndValidation()
 void TcpDashboardCheck::partialSamplesAndGraph()
 {
     ObservedState model;
+    auto previousSnapshot = snapshot(100);
+    auto previousServices = previousSnapshot.value("services").toObject();
+    previousServices.insert("retired_service", "DISABLED");
+    previousSnapshot.insert("services", previousServices);
+    QVERIFY(model.receive("snapshot", previousSnapshot, 0));
+    QCOMPARE(model.dashboard().value("services").toObject().size(), 3);
+    QVERIFY(!model.receive("service", {{"name", "retired_service"}, {"status", "OK"}}, 1));
+    model.clearStream();
     QCOMPARE(model.dashboard().value("graph_rpm_target_500ms").toArray().size(), 0);
     QVERIFY(model.receive("snapshot", snapshot(0, "fresh", "run-1", "RUNNING", "TEST", "UNKNOWN"), 0));
     auto view = model.dashboard();

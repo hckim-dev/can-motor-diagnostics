@@ -293,12 +293,15 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
                         ("can-do/1.1", "hello", 0),
                     )
                     self.assertEqual(hello_msg["source"], "mock")
-                    self.assertEqual((await read_frame(reader))["type"], "snapshot")
-                    services = [await read_frame(reader) for _ in range(4)]
+                    snapshot = await read_frame(reader)
+                    self.assertEqual(snapshot["type"], "snapshot")
+                    expected_services = {"can", "fpga", "log"}
+                    self.assertEqual(set(snapshot["data"]["services"]), expected_services)
+                    services = [await read_frame(reader) for _ in expected_services]
                     self.assertTrue(all(msg["type"] == "service" for msg in services))
                     self.assertEqual(
                         {msg["data"]["name"] for msg in services},
-                        {"can", "fpga", "log", "ai"},
+                        expected_services,
                     )
                     writer.write(
                         (

@@ -62,7 +62,7 @@ private:
     QComboBox *selector = nullptr;
     QLabel *brandLabel = nullptr;
     QLabel *sourceLabel = nullptr;
-    std::array<QLabel *, 5> serviceLabels{};
+    std::array<QLabel *, 4> serviceLabels{};
     QLabel *motorState = nullptr;
     QLabel *rpmSource = nullptr;
     std::array<QLabel *, 4> metricValues{};
