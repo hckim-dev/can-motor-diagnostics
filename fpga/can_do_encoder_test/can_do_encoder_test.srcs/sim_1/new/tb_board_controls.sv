@@ -26,6 +26,17 @@ module tb_board_controls;
         start_button=0; cycles(8);
         start_button=1; stop_button=1; cycles(8);
         if(starts!=2 || stops!=1) $fatal(1,"new start/stop pulses");
+        start_button=0; stop_button=0; cycles(8);
+        sw=0; stop_button=1; cycles(10);
+        if(selection!=0 || stops!=2) $fatal(1,"fresh STOP lost on mode change");
+        start_button=1; cycles(10);
+        if(starts!=2) $fatal(1,"START accepted while STOP held");
+        stop_button=0; cycles(10);
+        if(starts!=2) $fatal(1,"held START replayed after STOP release");
+        start_button=0; cycles(10);
+        stop_button=1;
+        repeat(12) begin sw[0]=~sw[0]; cycles(1); end
+        if(stops!=3) $fatal(1,"unrelated switch bounce delayed STOP");
         reset=1; cycles(2);
         if(selection!=0 || start_pulse || stop_pulse) $fatal(1,"reset");
         $display("PASS: controls debounce, held button, mode entry, fresh press and reset");

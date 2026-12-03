@@ -28,6 +28,8 @@ module top #(
     localparam [2:0] ERROR_002 = 3'd5;
 
     wire w_clk = clk;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] reset_sync = 2'b11;
+    wire core_reset = reset_sync[1];
     wire [2:0] sw_sync;
     wire start_pulse, stop_pulse;
     reg [MS_COUNT_WIDTH-1:0] ms_count;
@@ -60,16 +62,24 @@ module top #(
     wire [15:0] uart_flags = {12'd0, overflow_latched || invalid,
                               timing_valid, diag, ready};
 
+    // 보드 스위치는 즉시 리셋을 걸고, 해제는 내부 클록의 두 단계에 맞춘다.
+    always @(posedge w_clk or posedge reset) begin
+        if (reset)
+            reset_sync <= 2'b11;
+        else
+            reset_sync <= {reset_sync[0], 1'b0};
+    end
+
     board_controls #(.STABLE_CYCLES(CLOCK_HZ / 50)) controls (
-        .clk(w_clk), .reset(reset), .sw(sw),
+        .clk(w_clk), .reset(core_reset), .sw(sw),
         .start_button(btnU), .stop_button(btnD), .selection(sw_sync),
         .start_pulse(start_pulse), .stop_pulse(stop_pulse)
     );
     timebase #(.CLOCK_HZ(CLOCK_HZ)) clock_us (
-        .clk(w_clk), .reset(reset), .tick(tick_ce), .tick_us(tick_us)
+        .clk(w_clk), .reset(core_reset), .tick(tick_ce), .tick_us(tick_us)
     );
     input_conditioner inputs (
-        .clk(w_clk), .reset(reset), .start(1'b0), .sw(2'd0),
+        .clk(w_clk), .reset(core_reset), .start(1'b0), .sw(2'd0),
         .test_ready(test_ready), .diag_fault(diag_fault),
         .ready(ready), .ready_rise(ready_rise), .ready_fall(ready_fall),
         .diag(diag), .diag_rise(diag_rise)
@@ -79,7 +89,7 @@ module top #(
     wire batch_start = !sw_sync[2] && start_pulse && !stop_pulse;
     wire batch_stop = stop_pulse;
     scenario_ctrl controller (
-        .clk(w_clk), .reset(reset), .batch_start(batch_start), .batch_stop(batch_stop),
+        .clk(w_clk), .reset(core_reset), .batch_start(batch_start), .batch_stop(batch_stop),
         .ready(ready), .ready_rise(ready_rise), .ready_fall(ready_fall),
         .diag(diag), .diag_rise(diag_rise), .diag_seen(diag_seen), .tick_us(tick_us),
         .overflow(overflow_latched), .dbg_enable(sw_sync[2]), .dbg_sel(sw_sync[1:0]),
@@ -91,12 +101,12 @@ module top #(
         .active_batch_run(active_batch_run), .hold_at_boundary(hold_at_boundary)
     );
     encoder_ab encoder (
-        .clk(w_clk), .reset(reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
+        .clk(w_clk), .reset(core_reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
         .hold_at_boundary(hold_at_boundary),
         .enc_a(enc_a), .enc_b(enc_b)
     );
     diag_capture capture (
-        .clk(w_clk), .reset(reset), .start_evt(start_evt), .inject_evt(inject_evt),
+        .clk(w_clk), .reset(core_reset), .start_evt(start_evt), .inject_evt(inject_evt),
         .diag_rise(diag_rise && active_batch_run),
         .scenario(scenario), .tick_us(tick_us),
         .diag_evt(diag_evt), .t0_us(t0_us), .t1_us(t1_us),
@@ -110,7 +120,7 @@ module top #(
     reg [31:0] saved_tick;
     reg [15:0] saved_flags;
     always @(posedge w_clk) begin
-        if (reset) begin
+        if (core_reset) begin
             delayed_events <= 0; saved_run_seq <= 0;
             saved_scenario <= 0; saved_phase <= 0; run_scenario <= 0;
             saved_tick <= 0; saved_flags <= 0;
@@ -128,7 +138,7 @@ module top #(
                                  timing_valid, saved_flags[1:0]};
     wire [4:0] event_requests = {delayed_events[3:2], diag_evt, delayed_events[1:0]};
     event_scheduler scheduler (
-        .clk(w_clk), .reset(reset),
+        .clk(w_clk), .reset(core_reset),
         .requests(event_requests),
         .records({
             {8'd6, saved_run_seq, saved_scenario, 8'd3, saved_tick, 32'd0, saved_flags},
@@ -144,7 +154,7 @@ module top #(
     );
 
     always @(posedge w_clk) begin
-        if (reset) begin
+        if (core_reset) begin
             ms_count <= 0;
             tick_1ms <= 1'b0;
         end else if (ms_count == CLOCKS_PER_MS - 1) begin
@@ -168,7 +178,7 @@ module top #(
     assign event_data = send_status ? status_data : scheduled_data;
 
     always @(posedge w_clk) begin
-        if (reset) begin
+        if (core_reset) begin
             status_ms <= 0;
             status_pending <= 1'b1;
         end else begin
@@ -191,7 +201,7 @@ module top #(
         .INITIAL_TX_SEQ(INITIAL_TX_SEQ)
     ) uart_pipeline (
         .clk(w_clk),
-        .reset(reset),
+        .reset(core_reset),
         .event_valid(event_valid),
         .event_ready(event_ready),
         .queue_idle(uart_queue_idle),
@@ -208,7 +218,7 @@ module top #(
 
     fnd_controller u_fnd_controller (
         .clk(w_clk),
-        .reset(reset),
+        .reset(core_reset),
         .tick(tick_1ms),
         .in_data(fnd_data),
         .dp_enable(1'b0),

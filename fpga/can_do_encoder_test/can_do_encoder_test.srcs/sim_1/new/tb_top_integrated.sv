@@ -3,6 +3,7 @@ module tb_top_integrated;
     localparam integer CLOCKS_PER_BIT = 4;
     localparam integer CLOCKS_PER_US = 10;
     localparam integer STATUS_PERIOD_MS = 1;
+    localparam integer BASELINE_US = 2200;
     localparam integer NORMAL_END_US = 4800;
     localparam integer FAULT_END_US = 2700;
     localparam integer READY_GRACE_US = 80;
@@ -18,7 +19,7 @@ module tb_top_integrated;
         .STATUS_PERIOD_MS(STATUS_PERIOD_MS)
     ) dut(.*);
     defparam dut.controls.STABLE_CYCLES=3;
-    defparam dut.controller.BASELINE_US=2200;
+    defparam dut.controller.BASELINE_US=BASELINE_US;
     defparam dut.controller.NORMAL_END_US=NORMAL_END_US;
     defparam dut.controller.FAULT_END_US=FAULT_END_US;
     defparam dut.controller.GAP_US=10;
@@ -27,7 +28,7 @@ module tb_top_integrated;
     always #5 clk=~clk;
     reg [119:0] expected_records [0:127];
     reg [31:0] expected_events [0:RUN_EVENT_COUNT-1];
-    reg [31:0] previous_status_tick;
+    reg [31:0] previous_status_tick, baseline_tick, inject_tick;
     reg [15:0] idle_status_run;
     reg baseline_status_seen=0, observe_status_seen=0, status_deferred=0;
     integer accepted=0, received=0, index, bit_index;
@@ -45,7 +46,7 @@ module tb_top_integrated;
             crc_next=work;
         end
     endfunction
-    always @(posedge clk) if (!reset) begin
+    always @(posedge clk) if (!dut.core_reset) begin
         if (dut.status_pending && !dut.uart_queue_idle && !dut.send_status)
             status_deferred=1;
         if (dut.event_valid && dut.event_ready) begin
@@ -81,6 +82,18 @@ module tb_top_integrated;
                 if (run_events >= RUN_EVENT_COUNT ||
                     dut.event_data[119:88] !== expected_events[run_events])
                     $fatal(1,"kind/run/scenario at %0d: %h",run_events,dut.event_data[119:88]);
+                if (dut.event_data[119:112] == 2)
+                    baseline_tick=dut.event_data[79:48];
+                if (dut.event_data[119:112] == 3) begin
+                    inject_tick=dut.event_data[79:48];
+                    if (inject_tick - baseline_tick != BASELINE_US)
+                        $fatal(1,"UART baseline length: %0d, expected %0d",
+                               inject_tick - baseline_tick, BASELINE_US);
+                end
+                if (dut.event_data[119:112] == 5 &&
+                    dut.event_data[79:48] - inject_tick !=
+                    (dut.event_data[95:88] == 1 ? NORMAL_END_US : FAULT_END_US) - BASELINE_US)
+                    $fatal(1,"UART observation duration");
                 if (dut.event_data[119:112] == 4) begin
                     if (dut.event_data[95:88] == 1) begin
                         if (dut.event_data[47:16] != 0 || dut.event_data[2] || !dut.event_data[1])
@@ -164,7 +177,12 @@ module tb_top_integrated;
         expected_events[19]=32'h04_0006_01; expected_events[20]=32'h05_0006_01;
         expected_events[21]=32'h02_0007_01; expected_events[22]=32'h03_0007_01;
         expected_events[23]=32'h06_0007_01;
-        cycles(5); @(negedge clk); reset=0; cycles(10);
+        cycles(5); @(negedge clk); reset=0;
+        cycles(1);
+        if(dut.core_reset !== 1'b1) $fatal(1,"reset released before synchronization");
+        cycles(1);
+        if(dut.core_reset !== 1'b0) $fatal(1,"reset must release after two clocks");
+        cycles(8);
         if(an!==4'b1110 || seg!==8'h92) $fatal(1,"idle FND S");
         wait(status_count==3);
         if(idle_status_run!==0) $fatal(1,"boot STATUS run/scenario");
@@ -181,6 +199,8 @@ module tb_top_integrated;
         press_stop();
         if(run_events!=0 || dut.run_seq!=0) $fatal(1,"STOP before first run must not create ABORT");
         press_start();
+        // 동기화된 READY 상승과 µs 카운터 증가를 같은 클록에 맞춘다.
+        wait(dut.clock_us.div_count==CLOCKS_PER_US-3);
         @(negedge clk); test_ready=1;
         wait(dut.wave_cmd==1); #1;
         if({enc_a,enc_b}!==0) $fatal(1,"START must begin at 00");
@@ -215,8 +235,10 @@ module tb_top_integrated;
         @(negedge clk); test_ready=0; diag_fault=0; cycles(6);
         if(dut.batch_active || dut.invalid) $fatal(1,"batch completion");
         press_start(); next_ready(); wait(dut.start_evt);
-        press_stop();
-        @(negedge clk); test_ready=0; cycles(10);
+        @(negedge clk); sw=3'b100; btnD=1; cycles(8);
+        if(dut.batch_active || {enc_a,enc_b}!==0)
+            $fatal(1,"STOP during a mode change must end the active batch");
+        @(negedge clk); sw=0; btnD=0; test_ready=0; cycles(10);
 
         press_start(); next_ready();
         wait(dut.start_evt); cycles(4);
@@ -238,9 +260,13 @@ module tb_top_integrated;
         wait(dut.controller.run_elapsed==NORMAL_END_US-1);
         wait(dut.clock_us.div_count==CLOCKS_PER_US-2);
         @(negedge clk); test_ready=0;
+        wait(dut.controller.run_elapsed==NORMAL_END_US + READY_GRACE_US/4);
+        @(negedge clk); test_ready=1;
+        wait(dut.controller.run_elapsed==NORMAL_END_US + READY_GRACE_US/2);
+        @(negedge clk); test_ready=0;
         wait(dut.abort_evt);
-        if(dut.controller.run_elapsed < NORMAL_END_US + READY_GRACE_US)
-            $fatal(1,"missing READY grace at END boundary");
+        if(dut.controller.run_elapsed != NORMAL_END_US + READY_GRACE_US)
+            $fatal(1,"READY grace must expire from the first unresolved falling edge");
         wait(run_events==RUN_EVENT_COUNT && received==accepted);
         if(!baseline_status_seen || !observe_status_seen || !status_deferred)
             $fatal(1,"missing active or deferred STATUS coverage");

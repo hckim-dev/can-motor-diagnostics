@@ -181,7 +181,7 @@ module tb_input_test_control;
             $fatal(1, "NORMAL did not start on the synchronized READY rise");
 
         // Four-phase sequence and one-bit-at-a-time checks are monitored every clock.
-        cycles(27);
+        cycles(28);
         if (phase!=2 || inject_count!=1 || wave_cmd!=W_RUN)
             $fatal(1, "NORMAL baseline boundary is incorrect");
         cycles(60);
@@ -219,7 +219,7 @@ module tb_input_test_control;
         cycles(30);
         if (inject_count!=3 || wave_cmd!=W_HOLD)
             $fatal(1, "GAP_500 did not enter HOLD at baseline end");
-        cycles(11);
+        cycles(12);
         if (wave_cmd!=W_RESUME)
             $fatal(1, "GAP_500 did not resume after 500 ms equivalent");
         cycles(1);

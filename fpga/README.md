@@ -58,7 +58,7 @@ FND 상태는 `0=S`, `1=P`, `2=r`, `3=d`입니다. FIFO overflow는 `E001`, 상�
 | JB1·JB2 (A14·A16) | `test_ready`·`diag_fault` 입력 |
 | JA1·JA2 (J1·L2) | `enc_a`·`enc_b` 출력 |
 
-스위치·버튼은 2단 동기화 및 20 ms 안정 확인을 거칩니다. 모드 진입 시 이미 눌린 버튼은 해제 후 다시 눌러야 합니다. 배치 시작 요청 후 새 READY 상승이 있어야 첫 회차가 시작됩니다. 이미 READY가 HIGH라면 재준비를 통해 LOW→HIGH를 만들어야 합니다. 각 회차 사이에도 STM32 STOP·필요 시 RESET·새 ARM_TEST가 필요합니다.
+스위치·버튼은 2단 동기화 및 20 ms 안정 확인을 거칩니다. BTNR은 모드와 스위치 변화에 관계없이 독립적으로 확인하며, 중단 버튼이 눌린 동안에는 새 시작을 받지 않습니다. 모드 진입 시 이미 눌린 시작 버튼은 해제 후 다시 눌러야 합니다. 배치 시작 요청 후 새 READY 상승이 있어야 첫 회차가 시작됩니다. 이미 READY가 HIGH라면 재준비를 통해 LOW→HIGH를 만들어야 합니다. 각 회차 사이에도 STM32 STOP·필요 시 RESET·새 ARM_TEST가 필요합니다.
 
 LED0=이벤트 FIFO 수락 가능, LED1=overflow, LED2=invalid, LED3=READY, LED4=DIAG, LED5=배치 활성, LED6=로컬 활성입니다. FND는 유휴 S, 대기 P, 파형 실행 r, 종료 d와 기존 E001/E002를 사용합니다. 로컬 모드는 STATUS에 유휴 상태를 보고합니다.
 

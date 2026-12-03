@@ -63,7 +63,8 @@ module scenario_ctrl #(
                          !diag_seen && !diag_rise;
 
     // 관측 시작과 같은 틱의 A/B 전이를 막도록 마지막 기준 구간에서 HOLD를 예고한다.
-    assign hold_at_boundary = state == ST_BASELINE && scenario != SC_NORMAL &&
+    assign hold_at_boundary = state == ST_BASELINE && wave_cmd == W_RUN &&
+                              scenario != SC_NORMAL &&
                               run_elapsed >= BASELINE_US - 1;
     assign aborted_hold = (state == ST_ABORTED);
 
@@ -79,7 +80,6 @@ module scenario_ctrl #(
             end else begin
                 scenario <= selected_scenario;
                 phase <= 8'd1;
-                run_start_us <= tick_us;
                 gap_resumed <= 1'b0;
                 ready_drop_pending <= 1'b0;
                 state <= ST_BASELINE;
@@ -183,7 +183,7 @@ module scenario_ctrl #(
                     if (active_batch_run) begin
                         if (diag_seen || diag_rise)
                             ready_drop_pending <= 1'b0;
-                        else if (ready_fall) begin
+                        else if (ready_fall && !ready_drop_pending) begin
                             ready_drop_pending <= 1'b1;
                             ready_fall_us <= tick_us;
                         end
@@ -228,7 +228,10 @@ module scenario_ctrl #(
 
                         ST_BASELINE: begin
                             wave_cmd <= W_RUN;
-                            if (run_elapsed >= BASELINE_US) begin
+                            if (wave_cmd == W_START) begin
+                                // A/B 초기화 및 BASELINE_START 캡처와 같은 클록을 기준으로 삼는다.
+                                run_start_us <= tick_us;
+                            end else if (run_elapsed >= BASELINE_US) begin
                                 phase <= 8'd2;
                                 state <= ST_OBSERVE;
                                 if (!local_mode)
