@@ -2,6 +2,24 @@
 
 의미 있는 작업을 마치면 [공통 양식](../../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-03 · 실물 연결 전 모터 MCU 부팅·정지·재기동 검증
+
+- **담당·근거** — 모터 STM32 검증. [부팅 순서](Core/Src/main.c), [FreeRTOS 설정](Core/Inc/FreeRTOSConfig.h), [CAN 수신](Core/Src/can_com.c), [PWM 제어](Core/Src/motor_control.c), [INA226](Core/Src/ina226_v_i.c), [Jetson 명령 인코더](../../backend/can_control/wire.py), [수신 디코더](../../backend/can_rx/codec.py)를 대조했다.
+- **문제** — 빌드 후 스케줄러까지 도달할 수 있는지, 구동 중 STOP·통신 만료·센서 오류가 발생했을 때 PWM이 언제 꺼지고 어떤 조건에서 다시 켜지는지 확인했다.
+- **판단과 변경** — 검증 결과만 기록했다. 보드 부팅 경로는 실제 링크 결과와 할당 코드로 분석했다. 부팅 이후의 동작은 PC에서 원본 CAN·모터·센서 C 코드를 실행하고 CAN FIFO, I2C, B1, 엔코더, PWM 레지스터와 시간을 모의했다. CAN 처리 후 모터 태스크를 5 ms마다 한 번씩 실행했다. 아래 시간은 모의 시각이다.
+
+| 항목 | 확인한 조건과 결과 |
+| --- | --- |
+| 부팅 차단 | ELF의 FreeRTOS 힙 `ucHeap`은 3,072 B다. 먼저 생성하는 `defaultTask` 스택 1,024 B와 모터 스택 2,048 B만으로 전부 소진된다. 두 태스크가 각각 필요로 하는 제어 블록과 할당 헤더 공간이 부족하다. 현재 생성 순서에서는 모터의 `xTaskCreate()`가 실패해 `osKernelStart()` 전 `Error_Handler()` 무한 루프로 들어가는 경로다. |
+| 허가 만료·STOP 해제 후 재기동 | B1을 누른 채 50 ms마다 새 방향 명령을 보냈다. 마지막 READY가 2,300 ms일 때 2,500 ms에 PWM이 0%, READY가 돌아온 2,650 ms에 다시 25%가 됐다. 별도 시험에서도 2,350 ms에 `0x080` STOP 비트로 출력이 꺼지고 2,400 ms에 READY만 돌아오자 25%로 재기동했다. 허가 철회 시 `armed`와 방향이 남고, 복구 시 엔코더를 새로 확인하지 않고 정지 상태를 전달한다. |
+| 반복 허가를 새 허가로 인정 | READY의 epoch와 `alive_seq=7`을 고정하고 같은 프레임을 50 ms마다 반복했다. 방향 순번만 증가시켜도 2초의 기동 구간을 지나 PWM이 70%까지 올라갔다. 수신 코드는 허가 프레임의 epoch·순번을 검증하지 않고 수신 시각을 갱신한다. |
+| Jetson 정식 제어 명령 미처리 | READY와 벤치 방향 명령을 유지하면서 Jetson 인코더와 동일한 `0x100 STOP` payload `01 00 01 00 02 02 00 00`을 입력했다. PWM은 전진 25%를 유지했다. 현재 MCU는 `0x080`과 벤치용 `0x600`을 처리하고, 정식 `0x100` 명령 처리와 `0x110` 결과 응답이 없다. 송신도 `0x211`만 구현되어 정식 HELLO와 SPEED·ELECTRIC·SAMPLE_TIME 조합이 완성되지 않는다. |
+| USART2 RX 핀 설정 불일치 | [GPIO 초기화](Core/Src/stm32f1xx_hal_msp.c)와 [CubeMX 설정](motor_mcu.ioc) 모두 수신 핀 PA3을 송신 핀 PA2와 같은 AF push-pull 출력으로 설정한다. STM32F103 전이중 USART RX의 지정 모드는 floating 또는 pull-up 입력이다. UART 수신에 영향을 줄 수 있으며 실제 신호는 미측정이다. [ST RM0008, USART GPIO 설정](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=167) |
+
+- **검증** — ARM GNU 15.2.1로 오브젝트 38개를 새로 컴파일해 링크했다. CubeIDE 내장 컴파일러는 이 환경에서 Windows 오류 623으로 실행되지 않아, 검증용 복사본에서 분석 옵션 `-fcyclomatic-complexity`를 제외했다. ELF 크기는 text 32,516 B, data 20 B, bss 8,524 B다.
+- **정상 동작을 확인한 조건** — 모의 시험에서 마지막 방향 명령으로부터 150 ms 후 PWM이 0%가 됐다. INA226 읽기에 실패한 주기에도 PWM이 꺼졌다. MCU가 만든 `0x211`을 Jetson 디코더에 입력해 −250 mA·6,000 mV를 확인했고, 마지막 유효값의 보관 시간이 지난 뒤 전류·전압 모두 무효로 해석됐다. 핀은 CAN PA11/PA12, TIM2 엔코더 PA0/PA1, TIM3 PWM PA6/PA7, I2C1 PB6/PB7로 이들 사이의 중복 할당은 없었다. CAN 설정은 32 MHz ÷ 16 ÷ (1+13+2) = 125 kbit/s다.
+- **실물 검증** — 보드 다운로드·부팅, CAN ACK·송수신, PWM 파형, 축의 정지 시간과 INA226 실측은 미실행이다. 부팅과 재기동 조건을 수정한 뒤에는 B1을 계속 누른 상태에서 STOP과 허가 만료를 각각 다시 시험해야 한다.
+
 ## 2026-12-03 · 내부 루프백에서 Jetson CAN 명령 수신으로 전환
 
 - **담당·근거** — 권민지(모터 STM32), [main.c](Core/Src/main.c), [motor_mcu.ioc](motor_mcu.ioc), [can_com.c](Core/Src/can_com.c).
