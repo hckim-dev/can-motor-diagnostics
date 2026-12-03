@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-01 · 구현 5단계 Jetson 통신 확인
+
+- **환경** — NVIDIA Jetson Orin Nano의 aarch64·Python 3.10.12와 Windows Qt 6.12.1 Desktop Kit에서 기준 커밋 `f35e77f`를 대조했다.
+- **검증** — Jetson에서 별도 읽기 전용 통합 모니터를 실행하고 SSH 포워딩을 통해 `can-do/1.1`의 `source=live` 첫 스냅샷을 받았다. Windows Qt에서 Jetson 연결과 STM32·FPGA 끊김 표시를 확인했다. 완료 기록에 CAN·FPGA 원본과 시험 이벤트는 0건이었다.
+- **확인 대기** — Jetson의 `can0`는 DOWN이었고 Basys3 USB-UART 장치가 열거되지 않았다. 현장 연결과 모터 6V 분리를 확인한 뒤 대표 시험 회차의 FPGA 입력·STM32 응답·Jetson 판정·Qt 표시를 대조한다.
+- **재검토** — Jetson에서 이미 실행 중인 `tcp_mock --control`의 5000번 포트에 Windows Qt를 `arm-mock`으로 연결했다. `STOPPED`에서 시험 준비를 요청하고 `ARM_TEST` 처리 완료, `TEST_ARMED`, Basys3 시작 대기 표시를 확인했다. Jetson 목업 연결 인자와 실물 통합 기준을 Qt 실행 안내에 추가했다. `can0` DOWN 및 Basys3 USB-UART 미열거는 계속 확인 대기다.
+
 ## 2026-12-01 · 실물 통합 전 Qt 1~4단계 전수 검토
 
 - **담당·근거** — Qt 담당 범위, 인계 ZIP v1.0의 완료 기준, 공용 TCP 규격, `backend/can_rx/state.py`의 스냅샷 생성 규칙

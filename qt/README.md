@@ -56,3 +56,11 @@ Qt Creator 실행 인자에 `--host 127.0.0.1 --profile arm-mock`을 지정합�
 | `power-off-test` | 실제 장치의 전원 차단 시험 프로필 | TEST 모드의 시험 준비·고장 해제와 정지 |
 
 조작 프로필은 대응하는 Backend에 연결할 때 지정합니다. 읽기 전용이나 리플레이를 알리는 서버에서는 heartbeat와 명령 송신이 차단됩니다. 현재 스트림의 첫 스냅샷부터 100ms 간격으로 heartbeat를 보내며, 스냅샷이 만료되면 중단합니다. 명령에는 개별 `request_id`를 부여합니다. Qt가 2초 안에 최종 응답을 받지 못하면 결과 미확인으로 표시하고, 재접속 후에는 새 클릭을 기다립니다. 실제 장치 검증은 5단계에서 진행합니다.
+
+## Jetson에서 실행한 조작 목업에 연결
+
+Jetson에서 `backend.tcp_mock --control`을 시험망 주소의 5000번 포트에 열었다면, Windows Qt Creator의 실행 인자에 `--host <Jetson IP> --port 5000 --profile arm-mock`을 지정합니다.
+
+시험 준비 버튼을 누르면 `ARM_TEST` 처리 완료와 목업 MCU의 `TEST_ARMED` 상태가 각각 표시됩니다. 화면에서 `목업` 표기를 확인합니다. 상태만 보려면 `--profile observe`를 사용합니다.
+
+5단계 실물 통합은 Jetson에서 실제 CAN·FPGA UART를 읽는 통합 모니터의 `source=live`를 사용합니다. 대표 시험의 장치 원본 기록, Jetson 판정, Windows Qt 표시를 같은 회차로 대조합니다. [Backend 실물 확인 절차](../backend/README.md#jetson-실물-연결-확인)
