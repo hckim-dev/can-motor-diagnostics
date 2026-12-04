@@ -118,6 +118,8 @@ def main():
     try:
         with FIXTURE.open("rb") as fixture:
             hello_data = read_message(fixture)["data"]
+            # 공통 예제는 조작 목업이고, 이 검사는 읽기 전용 서버에 연결한다.
+            hello_data["capabilities"] = ["diagnostics_read_only"]
             snapshot_data = read_message(fixture)["data"]
 
         stream_id, session = check_stream(

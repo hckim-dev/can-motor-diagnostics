@@ -921,9 +921,8 @@ void TcpDashboardCheck::backendInterop()
     if (!valid || !port)
         QSKIP("Set CAN_DO_TEST_PORT to run against the Python backend.");
     MainWindow window;
-    const auto profile = qEnvironmentVariableIsSet("CAN_DO_EXPECT_REPLAY") ? TcpObserver::Profile::VirtualCan
-                                                                           : TcpObserver::Profile::Observe;
-    window.observeTcp("127.0.0.1", port, profile);
+    // A read-only backend must keep a control-profile client connected as an observer.
+    window.observeTcp("127.0.0.1", port, TcpObserver::Profile::VirtualCan);
     window.show();
     QTRY_COMPARE_WITH_TIMEOUT(label(window, "service0"), QStringLiteral("Jetson 연결"), 10000);
     if (qEnvironmentVariableIsSet("CAN_DO_EXPECT_REPLAY"))

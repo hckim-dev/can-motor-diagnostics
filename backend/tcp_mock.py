@@ -25,6 +25,8 @@ class TcpMock(TcpStream):
 
         super().__init__()
         self.control = MockControl() if control else None
+        if not control:
+            self.capabilities = ("diagnostics_read_only",)
         self.can_receiver = CanReceiver(self.backend_session) if can_input else None
 
     def snapshot(self, session, now):

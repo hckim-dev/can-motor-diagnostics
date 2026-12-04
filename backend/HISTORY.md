@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · 읽기 전용 TCP 목업의 Qt 연결 복구
+
+- **담당·근거** — backend·Qt 연동. [목업](tcp_mock.py), [독립 클라이언트 검사](../tests/check_tcp_mock.py), [Qt 연동 검사](../qt/tests/tcp_dashboard_check.cpp)
+- **문제** — 기본 목업과 조작 목업이 같은 빈 capabilities를 보냈다. Qt 조작 프로필이 기본 목업에 heartbeat를 전송하면 읽기 전용 연결이 종료됐다.
+- **판단과 변경** — 읽기 전용 목업이 기존 `diagnostics_read_only`를 알리도록 했다. Qt는 이 값을 받으면 조작 프로필에서도 관측을 유지한다.
+- **검증** — 로컬 TCP에서 변경 전 연결 실패를 재현했다. 수정 후 Windows Qt 6.12.1에서 Python 읽기 전용 목업 관측과 조작 목업 시험 준비를 확인했고, 독립 클라이언트의 10 Hz 수신·재접속 검사도 통과했다.
+
 ## 2026-12-04 · Qt 재접속 시 현재 회차 판정 복원
 
 - **담당·근거** — backend·Qt 연동. [모니터 TCP 회귀 테스트](../tests/check_monitor.py), [Qt 판정 이력 테스트](../qt/tests/tcp_dashboard_check.cpp)
