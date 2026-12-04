@@ -59,6 +59,12 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define TEST_READY_Pin GPIO_PIN_0
+#define TEST_READY_GPIO_Port GPIOC
+#define DIAG_FAULT_Pin GPIO_PIN_1
+#define DIAG_FAULT_GPIO_Port GPIOC
+#define MODE_Pin GPIO_PIN_2
+#define MODE_GPIO_Port GPIOC
 #define B1_Pin GPIO_PIN_13
 #define B1_GPIO_Port GPIOC
 #define B1_EXTI_IRQn EXTI15_10_IRQn
@@ -80,8 +86,6 @@ void Error_Handler(void);
 #define SWO_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
-#define MODE_Pin GPIO_PIN_2
-#define MODE_GPIO_Port GPIOC
 
 /* USER CODE END Private defines */
 

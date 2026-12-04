@@ -1,4 +1,4 @@
-"""Send bench direction frames or read CAN DO ELECTRIC frames over SocketCAN."""
+"""Send bench direction frames or monitor electrical samples and MCU TEST results."""
 import argparse
 import socket
 import struct
@@ -6,6 +6,14 @@ import time
 
 FRAME = struct.Struct("=IB3x8s")
 ELECTRIC = struct.Struct("<HhHBB")
+TEST_CASE = struct.Struct("<IBBH")
+CASE_NAMES = {1: "CASE1_NORMAL", 2: "CASE2_NO_EDGE", 3: "CASE3_GAP_500", 4: "INCONCLUSIVE"}
+
+
+def format_test_result(payload):
+    epoch, sequence, case, gap_ms = TEST_CASE.unpack(payload)
+    return (f"arm_epoch=0x{epoch:08X} arm_seq={sequence} "
+            f"case={CASE_NAMES.get(case, f'UNKNOWN({case})')} gap_ms={gap_ms}")
 
 
 def send(bus, direction, sequence):
@@ -28,6 +36,8 @@ def main():
                     current = f"{current} mA" if flags & 1 else "invalid"
                     voltage = f"{voltage} mV" if flags & 2 else "invalid"
                     print(f"{sequence}: current={current} voltage={voltage} age_10ms={age}", flush=True)
+                elif identifier == 0x213 and length == TEST_CASE.size:
+                    print(format_test_result(payload), flush=True)
         elif args.action == "stop":
             send(bus, 0, 0)
         else:

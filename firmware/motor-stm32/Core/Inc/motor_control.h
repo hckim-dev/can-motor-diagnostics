@@ -6,7 +6,7 @@
 
 /* 1: standalone B1 forward sequence. 0: integrated CAN control. */
 #ifndef MOTOR_BUTTON_SCENARIO
-#define MOTOR_BUTTON_SCENARIO 1
+#define MOTOR_BUTTON_SCENARIO 0
 #endif
 
 typedef enum {

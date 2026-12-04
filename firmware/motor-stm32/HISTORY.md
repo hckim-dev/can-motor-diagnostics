@@ -2,6 +2,63 @@
 
 의미 있는 작업을 마치면 [공통 양식](../../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · TEST 엔코더 파형 CASE 판별과 CAN 결과 송신
+
+- **근거** — [파형 판별](Core/Src/test_waveform.c), [TEST 상태 및 송신](Core/Src/can_com.c), [호스트 회귀 검사](tests/test_waveform.c), [Jetson 수신](jetson_can_bench.py).
+- **문제** — NO_EDGE와 GAP_500 모두 200 ms에 같은 고장을 발생시킨다. 세션이 갱신되면 이후 복귀 에지를 원래 시험과 연결할 관측 상태가 사라졌다.
+- **변경** — TIM4(PB6/PB7) 카운트와 MCU 시각으로 정상·1초 무전이·500 ms 후 복귀를 분류한다. 예상 누락 고장에서는 파형 관측과 원래 ARM 식별자를 보존한다. 표준 프레임 0x213에 결과와 관측 간격을 담아 전송한다. CAN 통합 모드를 기본으로 하고 버튼 단독 시험은 빌드 옵션으로 보존했다.
+- **검증** — Arm GNU 15.2.1로 Cortex-M3 ELF를 링크했다. 호스트 파형 검사 52건과 MCU 함수 통합 모의 시험 9건을 통과했다. Jetson 모니터 입력에 유효·잘못된 DLC·확장 ID 프레임을 주입해 디코딩과 필터링을 확인했다. FPGA·STM32 실물 파형, 실제 CAN 버스, 보드 교정은 미검증이다.
+
+## 2026-12-04 · TIM1 시간 기준을 사용하는 현재 핀맵 확인
+
+- **근거** — [CubeMX 설정](motor_mcu.ioc), [주변장치 초기화](Core/Src/main.c), [인터럽트 처리](Core/Src/stm32f1xx_it.c).
+- **변경** — 현재 로컬 프로젝트의 HAL 시간 기준은 TIM1이다. PB6/PB7의 TIM4 엔코더 모드를 TI1에서 TI1 and TI2로 수정했다. CAN 코드에 필요한 MODE·TEST_READY·DIAG_FAULT 정의와 초기화, 기존 CAN 태스크 스택 및 누락된 CMSIS-RTOS2 헤더 두 개를 복원했다.
+- **검증** — TIM1_UP 인터럽트 경로와 TIM4 두 엔코더 입력의 설정을 대조했다. Arm GCC 15.2.1로 Debug ELF를 빌드했다. 실물 엔코더 계수는 미확인이다.
+
+## 2026-12-04 · TIM4 엔코더와 I2C1 리맵 핀 적용
+
+- **근거** — Motor MCU 요청 핀맵을 [CubeMX 설정](motor_mcu.ioc), [타이머 초기화](Core/Src/main.c), [GPIO·AFIO 설정](Core/Src/stm32f1xx_hal_msp.c)에 반영했다.
+- **문제** — 로컬 설정은 INA226에 PB8/PB9를 지정했지만 엔코더에는 PA0/PA1의 TIM2를 쓰고 있었다. TIM4는 HAL 시간 기준으로 사용 중이었다.
+- **변경** — 엔코더를 PB6/PB7의 TIM4_CH1/CH2, TI1+TI2로 옮기고 HAL 1 ms 틱과 인터럽트를 TIM2로 옮겼다. CAN은 PA12/PA11에서 125 kbit/s, PWM은 PA6/PA7, I2C1은 리맵된 PB8/PB9를 사용한다. PC2 MODE 풀다운, PC0 TEST_READY, PC1 DIAG_FAULT와 CAN 태스크 스택 178워드를 복원했다. 로컬 CMSIS-RTOS2 빌드에 필요한 헤더 2개를 설치된 F1 V1.8.7 패키지에서 복원했다.
+- **검증** — 핀맵, CAN 분주값, 엔코더 핸들, HAL 시간 기준을 대조하고 Arm GCC 15.2.1로 Debug ELF를 빌드했다. 실물 배선, 엔코더 계수 및 CAN 송수신은 미검증이다.
+
+## 2026-12-04 · 로컬 CubeMX 설정의 RCC 읽기 경고 수정
+
+- **근거** — [CubeMX 설정](motor_mcu.ioc)과 [주변장치 초기화 코드](Core/Src/main.c)를 대조했다.
+- **문제** — CubeMX 6.11.0에서 원본을 읽으면 RCC의 ADC·MCO·USB 계산값과 FamilyName에 대해 경고 4건이 발생했다. 초기화 함수 순서 목록에는 I2C1이 빠져 있었다.
+- **변경** — 사용하지 않는 주변장치의 계산값 3개와 인식되지 않는 키를 RCC 매개변수 목록에서도 제거했다. I2C1 초기화를 C 코드와 같은 TIM2 다음 순서에 추가했다.
+- **검증** — 복사본을 다시 읽었을 때 같은 RCC 경고는 0건이었다. CAN 125 kbit/s, TIM2 엔코더 모드, 11개 핀의 기능, 주변장치 초기화 순서를 확인했다. 실제 프로젝트의 C 코드 재생성과 보드 검증은 수행하지 않았다.
+
+## 2026-12-04 · 전원 차단 TEST 구현과 Qt 연동 검증
+
+- **근거** — [CAN·모드 처리](Core/Src/can_com.c), [PC 통합 시험](../../tests/firmware_host/check_integration.py), [핀·교정 상태](README.md).
+- **문제** — MCU가 REAL만 보고하고 FPGA에 시험 준비와 피드백 고장을 출력하지 않아 전원 차단 시험이 진행되지 않았다.
+- **판단과 변경** — MODE 전이 시 허가를 철회하고 TEST에서는 PWM을 억제한다. 준비 상태의 CAN 송신 후 READY 출력, TIM2 4체배 계수, 준비 만료, 피드백·전원·센서·모드 고장 래치와 CAN bus-off 복구를 구현했다. 실측 전압 기준과 엔코더 부호가 없어 기본 빌드는 시험을 차단한다.
+- **검증** — STM32CubeIDE 2.2.0 Debug·Release 클린 빌드 성공. FPGA RTL의 A/B 전이를 호스트 TIM2 입력으로 사용하고 실제 CAN·모터·INA226 C 코드와 Python 제어기를 실행했다. Qt 전원 차단 프로필에서 시험 준비·활성·STOP을 관측하고 새 epoch의 정지 확인과 이전 명령 거부를 함께 확인했다. TEST에서 PWM 비교 레지스터 두 개는 0을 유지했다. 센서 고장 RESET은 backend에서 시험했다. 별도 최상위 RTL 실행에서 UART 프레임 52개를 backend가 순서대로 해석했다.
+- **추가 검토** — 같은 epoch에서 뒤늦게 도착한 이전 명령의 결과를 재현하도록 소비한 순번별 응답을 보관한다. 마지막 순번 255로 수락한 ARM_TEST는 시험 중에 세션을 갱신하지 않는다. FIFO0 overrun·HAL 수신 실패는 허가를 철회하고 통신 고장으로 래치한다. bus-off에서도 DIAG를 먼저 올리고 READY를 내린다.
+- **추가 검증** — 호스트에서 동일 요청 재수신·동일 순번의 다른 payload, 순번 255 이후 정상 STOP·FIFO overrun·수신 오류 및 GPIO 변경 순서를 확인했다. MCU Debug·Release 클린 빌드의 오류·경고는 0건이고 BSS는 8,680 B다. backend 198건, FPGA RTL 6개 벤치, Qt CTest 3개 및 전원 차단 프로필의 Qt 연동 시험이 통과했다.
+- **순번 소진 후 벤치 정지** — REAL 벤치 구동 중 순번 255를 소비한 후 B1을 놓으면 PWM은 0이지만 이전 epoch가 유지되는 문제를 호스트에서 재현했다. 입력 처리 시점마다 순번 소진과 구동 상태를 함께 확인하도록 수정했다. B1 해제와 방향 명령 150 ms 만료 각각에서 PWM 0, epoch 1회 갱신, 새 epoch의 순번 1 명령에 대한 개별 응답을 확인했다.
+- **실물 확인 대기** — 보드 다운로드, GPIO 배선, 전원·방향 교정, 물리 CAN 복구, PWM 파형과 실제 정지 시간. 호스트에서는 RTOS 실행 순서를 고정하고 주변장치를 대체했다.
+
+## 2026-12-04 · Jetson 전원 차단 TEST 통합 전 모터 MCU 동작 재현
+
+- **담당·근거** — Motor MCU. [검토한 master 커밋](https://github.com/hckim-dev/can-motor-diagnostics/commit/a32ddb542d63210631f7a113e0e6df3126360a38), [공부 정리와 시험 결과](https://app.notion.com/p/42c6574e3a98810a9822c9b7afa40a55). GitHub와 로컬의 CAN, 모터, INA226 및 main 소스를 대조했다.
+- **문제** — 전원 차단 프로필에서 STM32가 REAL과 공급 무효를 보고해 Jetson이 ARM_TEST를 송신하기 전에 차단한다. 현재 코드의 I²C1 PB6/PB7·TIM2 PA0/PA1과 R5 배선 작업도의 I²C PB8/PB9·엔코더 PB6/PB7이 다르다.
+- **판단과 변경** — 변경 전 기준을 기록했다. 실행 소스 변경은 0건이다. MODE 입력, TEST 상태 전이, PWM 차단, READY·DIAG, 피드백 고장 래치·RESET, bus-off 복구, INA226 무효·원인 보고가 펌웨어 수정 대상이다. README의 내부 루프백 설명을 125 kbit/s Normal 모드로 정정하고 기존 배선과 미연결 TEST 신호를 구분해 기록했다. STOP 요청과 새 세션의 출력 억제 확인을 연결해 표시하는 부분은 backend·Qt 담당자에게 전달한다.
+- **검증** — GitHub의 can_com.c, motor_control.c, ina226_v_i.c를 PC에서 빌드하고 HAL·RTOS 대역을 통해 backend CanController와 프레임을 주고받았다. 기존 벤치 회귀 18건이 통과했다. 별도 통합 재현 결과는 아래와 같다.
+
+| 입력 | 관측 |
+| --- | --- |
+| 유효한 INA226 0 mV와 heartbeat | STM32 상태는 REAL, flags=0. backend는 ARM_TEST를 REJECTED/INHIBIT로 처리했다. 직접 유효 허가와 명령을 넣어도 STM32가 BAD_MODE를 반환했다. |
+| epoch 0x00010001에서 억제 후 STOP | 새 epoch 0x00010002에서 STOPPED를 관측해 backend 내부 억제 대기가 해제됐고, 이전 epoch의 명령 결과는 REJECTED/BAD_EPOCH였다. |
+| 0 mV 정상 읽기 뒤 I²C 오류 지속 | 첫 실패에서 직전 값과 age 50 ms가 전송됐다. 2.70초 시점의 전압과 전류는 결측이었고 고장 마스크는 0이었다. |
+
+추가 회귀에서 backend의 CAN 수신 단위시험 21건과 진단 판정 단위시험 23건이 통과했다. Windows 환경은 Linux 전용 fcntl과 O_DIRECTORY를 제공하지 않아 전체 제어·기록 시험은 통과로 집계하지 않았다. TCP 소켓 통합시험은 응답 대기 중 종료했다.
+
+실물 배선 확인 사항 — 기존 INA226 SCL/SDA(PB6/PB7)와 엔코더 A/B(PA0/PA1) 연결을 유지한다. 추가 시험선 MODE(PC2), TEST_READY(PC0), DIAG_FAULT(PC1)는 미연결이다. TEST 위치의 PC2 전압과 모터 6V 차단 후 INA226 전압은 미측정이다.
+
+실물 Jetson–STM32–FPGA 시험 및 Qt 화면 검증은 미실행이다. 핀 연결, 전압 판정 임계값과 안정 시간을 확인한 뒤 NORMAL, NO_EDGE, GAP_500의 A/B·READY·DIAG와 새 CAN 상태/고장 프레임을 계측한다.
+
 ## 2026-12-04 · 모터 MCU 메모리 산정과 CAN 정지·재기동 수정
 
 - **담당·근거** — 모터 STM32 작업본. [FreeRTOS 설정](Core/Inc/FreeRTOSConfig.h), [태스크 생성·부팅 번호](Core/Src/main.c), [모터 제어](Core/Src/motor_control.c), [CAN 처리](Core/Src/can_com.c), [CubeMX 설정](motor_mcu.ioc), [플래시 배치](STM32F103RBTX_FLASH.ld), [Jetson 디코더](../../backend/can_rx/codec.py).
