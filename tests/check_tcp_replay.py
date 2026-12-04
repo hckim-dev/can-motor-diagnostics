@@ -238,36 +238,27 @@ class TcpReplayTest(unittest.IsolatedAsyncioTestCase):
                         reader, lambda msg: msg["type"] == "control_result"
                     )
                     self.assertEqual(reply["data"]["reason"], "READ_ONLY")
-                    event = await observe(reader, is_test_event)
-                    self.assertEqual(event["data"]["event_id"], saved["event_id"])
-                    self.assertEqual(event["data"]["context"]["result"], "PASS")
-                    dropped = await observe(
-                        reader,
-                        lambda msg: (
-                            msg["type"] == "service"
-                            and msg["data"]["name"] == "can"
-                            and msg["data"]["dropped"] == 3
-                        ),
-                    )
-                    self.assertEqual(dropped["data"]["status"], "OFFLINE")
-                    cleared = await observe(
-                        reader,
-                        lambda msg: (
-                            msg["type"] == "event"
-                            and msg["data"]["code"] == "MOTOR_FAULT_CHANGED"
-                        ),
-                    )
-                    self.assertEqual(cleared["data"]["context"]["previous_mask"], 4)
-                    self.assertEqual(cleared["data"]["context"]["fault_mask"], 0)
-                    recovered = await observe(
-                        reader,
-                        lambda msg: (
-                            msg["type"] == "service"
-                            and msg["data"]["name"] == "can"
-                            and msg["data"]["status"] == "OK"
-                        ),
-                    )
-                    self.assertEqual(recovered["data"]["retries"], 2)
+                    # CAN 서비스 상태와 개별 이벤트는 서로 다른 주기로 전송된다.
+                    async def check_notifications():
+                        seen = set()
+                        while seen != {"verdict", "dropped", "cleared", "recovered"}:
+                            msg = await read_frame(reader)
+                            data = msg["data"]
+                            if is_test_event(msg):
+                                self.assertEqual(data["event_id"], saved["event_id"])
+                                self.assertEqual(data["context"]["result"], "PASS")
+                                seen.add("verdict")
+                            elif msg["type"] == "event" and data["code"] == "MOTOR_FAULT_CHANGED":
+                                if data["context"]["fault_mask"] == 0:
+                                    self.assertEqual(data["context"]["previous_mask"], 4)
+                                    seen.add("cleared")
+                            elif msg["type"] == "service" and data["name"] == "can":
+                                if data["status"] == "OFFLINE" and data["dropped"] == 3:
+                                    seen.add("dropped")
+                                if data["status"] == "OK" and data["retries"] == 2:
+                                    seen.add("recovered")
+
+                    await asyncio.wait_for(check_notifications(), 5)
 
                 await asyncio.sleep(0.05)
                 async with connected(port) as (reader, _):
