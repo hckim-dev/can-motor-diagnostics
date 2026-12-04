@@ -59,6 +59,22 @@ $tests = @(
             (Join-Path $rtl 'board_controls.v'),
             (Join-Path $sim 'new\tb_board_controls.sv')
         )
+    },
+    @{
+        Name = 'tb_captured_encoder'
+        Sources = @(
+            (Join-Path $rtl 'captured_encoder.v'),
+            (Join-Path $sim 'new\tb_captured_encoder.sv')
+        )
+    },
+    @{
+        Name = 'tb_local_profile'
+        Sources = @(
+            Get-ChildItem -LiteralPath $rtl -Filter '*.v' | ForEach-Object FullName
+        ) + @(
+            (Join-Path $PSScriptRoot 'can_do_encoder_test.srcs\sources_1\imports\rtl\event_uart_pipeline.sv'),
+            (Join-Path $sim 'new\tb_local_profile.sv')
+        )
     }
 )
 
@@ -66,6 +82,7 @@ $failedTests = @()
 foreach ($test in $tests) {
     $runDir = Join-Path $scratch $test.Name
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $rtl 'pwm_profile.mem') -Destination $runDir -Force
     Push-Location $runDir
     try {
         Write-Host "=== $($test.Name): xvlog ==="

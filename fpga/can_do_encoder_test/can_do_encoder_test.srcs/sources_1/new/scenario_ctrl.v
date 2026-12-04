@@ -6,7 +6,11 @@ module scenario_ctrl #(
     parameter integer NORMAL_END_US = 3_000_000,
     parameter integer FAULT_END_US = 2_000_000,
     parameter integer GAP_US = 500_000,
-    parameter integer READY_GRACE_US = 2_000
+    parameter integer READY_GRACE_US = 2_000,
+    parameter integer LOCAL_BASELINE_US = BASELINE_US,
+    parameter integer LOCAL_NORMAL_END_US = NORMAL_END_US,
+    parameter integer LOCAL_FAULT_END_US = FAULT_END_US,
+    parameter integer LOCAL_GAP_END_US = FAULT_END_US
 )(
     input  wire        clk,
     input  wire        reset,
@@ -53,6 +57,11 @@ module scenario_ctrl #(
     reg [31:0] ready_fall_us;
     wire [31:0] run_elapsed = tick_us - run_start_us;
     wire [31:0] ready_drop_elapsed = tick_us - ready_fall_us;
+    wire [31:0] baseline_us = local_mode ? LOCAL_BASELINE_US : BASELINE_US;
+    wire [31:0] end_us = local_mode ?
+        (scenario == SC_NORMAL ? LOCAL_NORMAL_END_US :
+         scenario == SC_GAP_500 ? LOCAL_GAP_END_US : LOCAL_FAULT_END_US) :
+        (scenario == SC_NORMAL ? NORMAL_END_US : FAULT_END_US);
     assign active_batch_run = batch_active && !local_mode &&
                               (state == ST_BASELINE || state == ST_OBSERVE);
     wire grace_expired = ready_drop_pending && !diag_seen && !diag_rise &&
@@ -65,7 +74,7 @@ module scenario_ctrl #(
     // 관측 시작과 같은 틱의 A/B 전이를 막도록 마지막 기준 구간에서 HOLD를 예고한다.
     assign hold_at_boundary = state == ST_BASELINE && wave_cmd == W_RUN &&
                               scenario != SC_NORMAL &&
-                              run_elapsed >= BASELINE_US - 1;
+                              run_elapsed >= baseline_us - 1;
     assign aborted_hold = (state == ST_ABORTED);
 
     task launch_run;
@@ -231,7 +240,7 @@ module scenario_ctrl #(
                             if (wave_cmd == W_START) begin
                                 // A/B 초기화 및 BASELINE_START 캡처와 같은 클록을 기준으로 삼는다.
                                 run_start_us <= tick_us;
-                            end else if (run_elapsed >= BASELINE_US) begin
+                            end else if (run_elapsed >= baseline_us) begin
                                 phase <= 8'd2;
                                 state <= ST_OBSERVE;
                                 if (!local_mode)
@@ -252,13 +261,13 @@ module scenario_ctrl #(
                                 wave_cmd <= W_HOLD;
 
                             if (scenario == SC_GAP_500 && !gap_resumed &&
-                                run_elapsed >= BASELINE_US + GAP_US) begin
+                                run_elapsed >= baseline_us + GAP_US) begin
                                 wave_cmd <= W_RESUME;
                                 gap_resumed <= 1'b1;
                             end
 
                             if (!awaiting_diag &&
-                                run_elapsed >= ((scenario == SC_NORMAL) ? NORMAL_END_US : FAULT_END_US)) begin
+                                run_elapsed >= end_us) begin
                                 phase <= 8'd3;
                                 if (local_mode) begin
                                     wave_cmd <= W_IDLE;
