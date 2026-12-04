@@ -55,7 +55,7 @@ UART_HandleTypeDef huart2;
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
-  .stack_size = 256 * 4,
+  .stack_size = 178 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* USER CODE BEGIN PV */
@@ -77,6 +77,55 @@ void StartDefaultTask(void *argument);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+/* The last two flash pages lie outside the application image. Each committed
+ * word stores a counter and its complement. Never erase the newest record. */
+extern const uint32_t _motor_boot_journal[];
+static uint16_t motorBoot;
+
+static uint16_t nextMotorBoot(void)
+{
+  const unsigned words = FLASH_PAGE_SIZE / sizeof(uint32_t);
+  const volatile uint32_t *journal = _motor_boot_journal;
+  uint16_t highest = 0U;
+  unsigned latest = 0U;
+  bool dirty = false;
+  for (unsigned i = 0; i < 2U * words; ++i)
+  {
+    uint32_t record = journal[i];
+    uint16_t counter = (uint16_t)record;
+    dirty |= record != UINT32_MAX;
+    if ((uint16_t)(record >> 16) == (uint16_t)~counter && counter > highest)
+    {
+      highest = counter;
+      latest = i;
+    }
+  }
+  if ((!highest && dirty) || highest == UINT16_MAX || HAL_FLASH_Unlock() != HAL_OK)
+    return 0U;
+
+  unsigned page = latest / words;
+  unsigned slot = highest ? latest + 1U : 0U;
+  while (slot < (page + 1U) * words && journal[slot] != UINT32_MAX)
+    ++slot;
+
+  HAL_StatusTypeDef status = HAL_OK;
+  if (slot == (page + 1U) * words)
+  {
+    slot = (1U - page) * words;
+    FLASH_EraseInitTypeDef erase = {
+      .TypeErase = FLASH_TYPEERASE_PAGES, .PageAddress = (uint32_t)&journal[slot], .NbPages = 1U
+    };
+    uint32_t errorPage;
+    status = HAL_FLASHEx_Erase(&erase, &errorPage);
+  }
+  uint16_t next = highest + 1U;
+  uint32_t record = next | ((uint32_t)(uint16_t)~next << 16);
+  if (status == HAL_OK)
+    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, (uint32_t)&journal[slot], record);
+  if (HAL_FLASH_Lock() != HAL_OK || status != HAL_OK || journal[slot] != record)
+    return 0U;
+  return next;
+}
 /* USER CODE END 0 */
 
 /**
@@ -113,6 +162,7 @@ int main(void)
   MX_TIM2_Init();
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
+  motorBoot = nextMotorBoot();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -139,6 +189,10 @@ int main(void)
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
+  if (defaultTaskHandle == NULL)
+  {
+    Error_Handler();
+  }
   main_MotorControl(&htim3);
   /* USER CODE END RTOS_THREADS */
 
@@ -462,7 +516,7 @@ void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
   (void)argument;
-  CAN_Com_Run(&hcan, &hi2c1, &htim2);
+  CAN_Com_Run(&hcan, &hi2c1, &htim2, motorBoot);
   /* USER CODE END 5 */
 }
 

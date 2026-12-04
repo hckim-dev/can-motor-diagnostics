@@ -2,12 +2,12 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-static const configSTACK_DEPTH_TYPE stackWords = 512U;
+static const configSTACK_DEPTH_TYPE stackWords = 74U;
 static const uint32_t lowDuty = 25U;
 static const uint32_t runDuty = 70U;
 static const uint32_t startHoldMs = 2000U;
 static const uint32_t stopHoldMs = 2000U;
-static const uint32_t directionTimeoutMs = 200U;
+static const uint32_t directionTimeoutMs = 150U;
 static const uint32_t permitTimeoutMs = 200U;
 
 typedef enum {
@@ -24,6 +24,8 @@ static bool permitAllowed;
 static uint32_t lastPermitMs;
 static bool abortRequested;
 static bool shaftStopped;
+static TIM_HandleTypeDef *outputTimer;
+volatile uint32_t motor_stack_min_free_bytes;
 static volatile bool telemetryRunning;
 static volatile uint16_t telemetryPwmPermille;
 
@@ -42,6 +44,14 @@ void MotorControl_OnPermit(bool allowed)
     if (!allowed || (permitAllowed && now - lastPermitMs >= permitTimeoutMs))
     {
         abortRequested = true;
+        requestedDirection = MOTOR_DIR_NONE;
+        if (outputTimer != NULL)
+        {
+            __HAL_TIM_SET_COMPARE(outputTimer, TIM_CHANNEL_1, 0U);
+            __HAL_TIM_SET_COMPARE(outputTimer, TIM_CHANNEL_2, 0U);
+            telemetryRunning = false;
+            telemetryPwmPermille = 0U;
+        }
     }
 
     permitAllowed = allowed;
@@ -131,6 +141,7 @@ static void motorTask(void *argument)
         Error_Handler();
     }
 
+    uint32_t nextStackCheck = HAL_GetTick();
     for (;;)
     {
         taskENTER_CRITICAL();
@@ -148,7 +159,8 @@ static void motorTask(void *argument)
         const bool stopFinished = phase == MOTOR_STOP_LOW &&
                                   now - phaseStartedMs >= stopHoldMs;
 
-        if (!canDrive(now) || directionChanged || stopFinished)
+        if (!canDrive(now) || directionChanged || stopFinished ||
+            (phase != MOTOR_OFF && now - lastDirectionMs >= directionTimeoutMs))
         {
             setPwm(timer, MOTOR_DIR_NONE, 0U);
             if (phase != MOTOR_OFF)
@@ -183,12 +195,18 @@ static void motorTask(void *argument)
             setPwm(timer, activeDirection, runCompare);
         }
         taskEXIT_CRITICAL();
+        if ((int32_t)(now - nextStackCheck) >= 0)
+        {
+            motor_stack_min_free_bytes = uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t);
+            nextStackCheck = now + 1000U;
+        }
         vTaskDelay(pdMS_TO_TICKS(5U));
     }
 }
 
 void main_MotorControl(TIM_HandleTypeDef *timer)
 {
+    outputTimer = timer;
     if (xTaskCreate(motorTask, "motor", stackWords, timer, 1U, NULL) != pdPASS)
     {
         Error_Handler();
