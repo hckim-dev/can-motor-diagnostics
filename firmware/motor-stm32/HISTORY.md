@@ -2,6 +2,25 @@
 
 의미 있는 작업을 마치면 [공통 양식](../../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · Jetson 전원 차단 TEST 통합 전 모터 MCU 동작 재현
+
+- **담당·근거** — Motor MCU. [검토한 master 커밋](https://github.com/hckim-dev/can-motor-diagnostics/commit/a32ddb542d63210631f7a113e0e6df3126360a38), [공부 정리와 시험 결과](https://app.notion.com/p/42c6574e3a98810a9822c9b7afa40a55). GitHub와 로컬의 CAN, 모터, INA226 및 main 소스를 대조했다.
+- **문제** — 전원 차단 프로필에서 STM32가 REAL과 공급 무효를 보고해 Jetson이 ARM_TEST를 송신하기 전에 차단한다. 현재 코드의 I²C1 PB6/PB7·TIM2 PA0/PA1과 R5 배선 작업도의 I²C PB8/PB9·엔코더 PB6/PB7이 다르다.
+- **판단과 변경** — 변경 전 기준을 기록했다. 실행 소스 변경은 0건이다. MODE 입력, TEST 상태 전이, PWM 차단, READY·DIAG, 피드백 고장 래치·RESET, bus-off 복구, INA226 무효·원인 보고가 펌웨어 수정 대상이다. README의 내부 루프백 설명을 125 kbit/s Normal 모드로 정정하고 기존 배선과 미연결 TEST 신호를 구분해 기록했다. STOP 요청과 새 세션의 출력 억제 확인을 연결해 표시하는 부분은 backend·Qt 담당자에게 전달한다.
+- **검증** — GitHub의 can_com.c, motor_control.c, ina226_v_i.c를 PC에서 빌드하고 HAL·RTOS 대역을 통해 backend CanController와 프레임을 주고받았다. 기존 벤치 회귀 18건이 통과했다. 별도 통합 재현 결과는 아래와 같다.
+
+| 입력 | 관측 |
+| --- | --- |
+| 유효한 INA226 0 mV와 heartbeat | STM32 상태는 REAL, flags=0. backend는 ARM_TEST를 REJECTED/INHIBIT로 처리했다. 직접 유효 허가와 명령을 넣어도 STM32가 BAD_MODE를 반환했다. |
+| epoch 0x00010001에서 억제 후 STOP | 새 epoch 0x00010002에서 STOPPED를 관측해 backend 내부 억제 대기가 해제됐고, 이전 epoch의 명령 결과는 REJECTED/BAD_EPOCH였다. |
+| 0 mV 정상 읽기 뒤 I²C 오류 지속 | 첫 실패에서 직전 값과 age 50 ms가 전송됐다. 2.70초 시점의 전압과 전류는 결측이었고 고장 마스크는 0이었다. |
+
+추가 회귀에서 backend의 CAN 수신 단위시험 21건과 진단 판정 단위시험 23건이 통과했다. Windows 환경은 Linux 전용 fcntl과 O_DIRECTORY를 제공하지 않아 전체 제어·기록 시험은 통과로 집계하지 않았다. TCP 소켓 통합시험은 응답 대기 중 종료했다.
+
+실물 배선 확인 사항 — 기존 INA226 SCL/SDA(PB6/PB7)와 엔코더 A/B(PA0/PA1) 연결을 유지한다. 추가 시험선 MODE(PC2), TEST_READY(PC0), DIAG_FAULT(PC1)는 미연결이다. TEST 위치의 PC2 전압과 모터 6V 차단 후 INA226 전압은 미측정이다.
+
+실물 Jetson–STM32–FPGA 시험 및 Qt 화면 검증은 미실행이다. 핀 연결, 전압 판정 임계값과 안정 시간을 확인한 뒤 NORMAL, NO_EDGE, GAP_500의 A/B·READY·DIAG와 새 CAN 상태/고장 프레임을 계측한다.
+
 ## 2026-12-04 · 모터 MCU 메모리 산정과 CAN 정지·재기동 수정
 
 - **담당·근거** — 모터 STM32 작업본. [FreeRTOS 설정](Core/Inc/FreeRTOSConfig.h), [태스크 생성·부팅 번호](Core/Src/main.c), [모터 제어](Core/Src/motor_control.c), [CAN 처리](Core/Src/can_com.c), [CubeMX 설정](motor_mcu.ioc), [플래시 배치](STM32F103RBTX_FLASH.ld), [Jetson 디코더](../../backend/can_rx/codec.py).
