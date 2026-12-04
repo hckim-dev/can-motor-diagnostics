@@ -20,6 +20,7 @@ private:
     QJsonObject services;
     QJsonObject serviceDetails;
     QJsonObject verdictContext;
+    QString verdictEventId;
     QJsonValue motorMode;
     QSet<QString> seenEvents;
     QJsonArray events;

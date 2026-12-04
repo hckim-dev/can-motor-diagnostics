@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · Qt 재접속 시 현재 회차 판정 복원
+
+- **담당·근거** — backend·Qt 연동. [모니터 TCP 회귀 테스트](../tests/check_monitor.py), [Qt 판정 이력 테스트](../qt/tests/tcp_dashboard_check.cpp)
+- **문제** — Qt가 연결되지 않은 동안 시험이 끝나면 재접속 후 판정 상태만 보이고 측정 지연과 저장 근거를 받지 못했다. Qt의 이벤트 중복 검사에 사용하는 ID 수도 연결 시간에 따라 증가했다.
+- **판단과 변경** — backend가 현재 회차와 결과가 일치하는 판정 한 건을 보관해 새 연결에 원래 ID로 전송한다. Qt는 최근 이력 100건과 판정 ID 한 건을 기억한다.
+- **검증** — WSL Ubuntu에서 backend 테스트 198개, Windows Qt Desktop에서 CTest 3개 통과. 연결 전 판정 완료, 재접속 시 원본 판정 일치, 다음 회차의 이전 판정 제외, 표시 이력에서 밀려난 판정의 중복 수신을 확인했다. 실물 연동은 미실행.
+
 ## 2026-11-23 · TCP 서비스 이벤트와 읽기 전용 리플레이
 
 - **담당·근거** — Codex · 설계서 v1.5 C0·C7·C10, [TCP 규격](../docs/protocol.md), [TCP 리플레이 시험](../tests/check_tcp_replay.py)

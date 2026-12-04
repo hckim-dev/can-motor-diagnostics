@@ -109,6 +109,31 @@ async def running(monitor):
 
 
 class SnapshotFreshnessTest(unittest.TestCase):
+    def test_offline_verdict_only_restored_for_current_run_once(self):
+        stream = MonitorStream(str(uuid.uuid4()), "live", None)
+        test = {"run_id": "one", "status": "PASS"}
+        view = SimpleNamespace(test=test, service_details={})
+        snapshot = {
+            "test": test, "motor": {"link": "offline"},
+            "operator": {"link": "offline"}, "services": {},
+        }
+        verdict = {
+            "event_id": "original", "category": "test",
+            "context": {"run_id": "one", "result": "PASS", "latency_us": 12},
+        }
+        stream.publish(view, [verdict])
+        self.assertEqual(stream.snapshot_notifications(snapshot), [("event", verdict)])
+        self.assertEqual(stream.snapshot_notifications(snapshot), [])
+        stream.stream_closed()
+        stream.client = object()
+        stream.publish(view, [verdict])
+        self.assertEqual(stream.snapshot_notifications(snapshot), [])
+        self.assertEqual(list(stream.notifications()), [("event", verdict)])
+        stream.stream_closed()
+        view.test = {"run_id": "two", "status": "RUNNING"}
+        stream.publish(view, [])
+        self.assertEqual(stream.snapshot_notifications({**snapshot, "test": view.test}), [])
+
     def test_notification_drain_leaves_new_events_for_next_snapshot(self):
         stream = MonitorStream(str(uuid.uuid4()), "mock", None)
         original = {"code": "FIRST"}
@@ -378,6 +403,7 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         (await read_frame(reader))["data"]["test"]["run_id"], run_id
                     )
+                    self.assertEqual((await observe(reader, is_test_event))["data"], event["data"])
                     await snapshot_where(
                         reader, lambda snap: snap["test"]["run_id"] == run_id
                     )

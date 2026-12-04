@@ -387,6 +387,9 @@ void TcpDashboardCheck::verdictSurvivesEventHistoryLimit()
             index + 300));
     }
     QCOMPARE(model.dashboard().value("events").toArray().size(), 100);
+    model.clearStream();
+    QVERIFY(model.receive("snapshot", snapshot(100, "fresh", "run-1", "PASS"), 450));
+    QVERIFY(!model.receive("event", verdictEvent("first-verdict", "run-1"), 451));
     QCOMPARE(model.dashboard().value("latency_ms").toInt(-1), 0);
     QVERIFY(model.dashboard().value("reason").toString().contains("증거 저장됨"));
 

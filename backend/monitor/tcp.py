@@ -96,6 +96,7 @@ class MonitorStream(TcpStream):
         self.source = source
         self.latest = initial
         self.events = deque()
+        self.current_verdict = None
         self.recording = None
         self.reported_services = {}
         self.reported_links = None
@@ -124,6 +125,16 @@ class MonitorStream(TcpStream):
 
     def publish(self, snapshot, events):
         self.latest = snapshot
+        for event in events:
+            if event["category"] == "test":
+                self.current_verdict = event
+        if self.current_verdict is not None:
+            context = self.current_verdict["context"]
+            if (
+                context["run_id"] != snapshot.test["run_id"]
+                or context["result"] != snapshot.test["status"]
+            ):
+                self.current_verdict = None
         if self.client is None:
             return
         if len(self.events) + len(events) > EVENT_LIMIT:
@@ -137,6 +148,10 @@ class MonitorStream(TcpStream):
 
     def snapshot_notifications(self, snapshot):
         messages = []
+        # hello 송신 중 들어온 판정은 이미 일반 이벤트 큐에 들어 있다.
+        if self.reported_links is None and self.current_verdict is not None:
+            if self.current_verdict not in self.events:
+                messages.append(("event", self.current_verdict))
         links = snapshot_links(snapshot)
         if self.reported_links is not None:
             for name, link in links.items():

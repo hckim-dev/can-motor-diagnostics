@@ -92,6 +92,7 @@ bool ObservedState::receive(const QString& type, const QJsonObject& data, qint64
                 const auto context = event.value("context").toObject();
                 if (event.value("category") == "test" && matchesVerdict(context, test)) {
                     verdictContext = context;
+                    verdictEventId = event.value("event_id").toString();
                     break;
                 }
             }
@@ -117,17 +118,22 @@ bool ObservedState::receive(const QString& type, const QJsonObject& data, qint64
     const QString id = data.value("event_id").toString();
     const QString category = data.value("category").toString();
     const QString code = data.value("code").toString();
-    if (type != "event" || id.isEmpty() || category.isEmpty() || code.isEmpty() || seenEvents.contains(id))
+    if (type != "event" || id.isEmpty() || category.isEmpty() || code.isEmpty()
+        || seenEvents.contains(id) || id == verdictEventId)
         return false;
     seenEvents.insert(id);
     const auto context = data.value("context").toObject();
-    if (category == "test" && matchesVerdict(context, snapshot.value("test").toObject()))
+    if (category == "test" && matchesVerdict(context, snapshot.value("test").toObject())) {
         verdictContext = context;
+        verdictEventId = id;
+    }
     auto event = data;
     event.insert("mono_ms", monoMs);
     events.prepend(event);
-    if (events.size() > historyLimit)
+    if (events.size() > historyLimit) {
+        seenEvents.remove(events.last().toObject().value("event_id").toString());
         events.removeLast();
+    }
     return true;
 }
 
