@@ -23,4 +23,18 @@ NUCLEO-F103RB의 PWM·엔코더·전원 계측, 모드·고장 상태, CAN 명�
 | TEST_READY 출력 | PC0 (CN7-38) → Basys3 JB1 | 미연결. 설계상 HIGH는 시험 준비 완료 |
 | DIAG_FAULT 출력 | PC1 (CN7-36) → Basys3 JB2 | 미연결. 설계상 HIGH는 고장 래치 |
 
-현재 펌웨어는 상태에 REAL을 보고하고 ARM_TEST를 거부합니다. 모드 입력, READY·DIAG 출력, TEST 상태 전이 구현과 실물 검증이 남아 있습니다. [변경 전 통합시험 결과](HISTORY.md)를 참조하세요.
+PC2가 20 ms 동안 안정되면 모드를 확정합니다. TEST에서는 두 PWM 출력을 억제합니다. 유효한 허가와 안정된 공급 OFF 상태에서 `ARM_TEST`를 수락하고 상태 프레임 송신을 확인한 뒤 PC0을 올립니다. TIM2의 정방향 카운트가 100 ms마다 6~10개인 구간을 5회 연속 관측하면 `TEST_ACTIVE`로 전환합니다. 준비 5초 만료 시 시험을 해제합니다. 활성 상태에서 200 ms 동안 카운트가 변하지 않으면 `FEEDBACK_MISSING`을 래치합니다.
+
+**기본 빌드는 미교정 상태입니다.** INA226의 차단·인가 전압과 안정 시간을 계측한 뒤 `TEST_SUPPLY_OFF_MV`, `TEST_SUPPLY_ON_MV`, `TEST_SUPPLY_STABLE_MS`를 빌드 정의에 함께 지정합니다. PA0/PA1에서 FPGA 정방향 파형에 대한 TIM2 증감을 확인하고 `TEST_FORWARD_SIGN`을 +1 또는 −1로 지정합니다. 네 값이 준비되어야 시험을 시작할 수 있습니다. 실물 `START_REAL`은 미지원이며 NC2 입력이 없는 구성에서는 Qt의 고장 RESET이 잠깁니다.
+
+실물에서는 모터 전원을 차단하고 세 GPIO의 배선·극성부터 확인합니다. 같은 회차에서 PA0/PA1, 두 PWM, PC0/PC1, CAN epoch·고장 비트와 FPGA UART 이벤트를 대조합니다. [시험 기록](HISTORY.md)
+
+### PC 통합 시험 재현
+
+Vivado의 `xvlog`로 프로젝트의 `encoder_ab.v`와 [encoder_trace.v](../../tests/firmware_host/encoder_trace.v)를 컴파일합니다. 같은 임시 디렉터리에서 `xelab firmware_encoder_trace -s firmware_encoder_trace`, `xsim firmware_encoder_trace -runall`을 실행하면 `encoder-counts.txt`가 생성됩니다.
+
+저장소 루트에서 아래 명령을 실행합니다. Windows에서는 Qt Kit의 UCRT64 `bin`을 PATH에 추가합니다. 시험은 pthread를 지원하는 GCC, Python 3.10 이상, 빌드된 Qt 테스트 실행 파일을 사용합니다. 시험용 전압·방향 설정은 호스트 바이너리에만 적용됩니다.
+
+```text
+python tests/firmware_host/check_integration.py --trace <encoder-counts.txt 경로> --qt <tcp_dashboard_check.exe 경로>
+```

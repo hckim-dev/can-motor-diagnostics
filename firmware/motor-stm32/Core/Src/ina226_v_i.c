@@ -166,6 +166,8 @@ bool INA226_Sample(uint32_t now_ms)
         }
     }
 
+    voltage_available = bus_ok;
+    current_available = shunt_ok;
     if (!bus_ok || !shunt_ok)
     {
         ina226_error_count++;

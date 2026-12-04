@@ -2,6 +2,17 @@
 
 의미 있는 작업을 마치면 [공통 양식](../../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · 전원 차단 TEST 구현과 Qt 연동 검증
+
+- **근거** — [CAN·모드 처리](Core/Src/can_com.c), [PC 통합 시험](../../tests/firmware_host/check_integration.py), [핀·교정 상태](README.md).
+- **문제** — MCU가 REAL만 보고하고 FPGA에 시험 준비와 피드백 고장을 출력하지 않아 전원 차단 시험이 진행되지 않았다.
+- **판단과 변경** — MODE 전이 시 허가를 철회하고 TEST에서는 PWM을 억제한다. 준비 상태의 CAN 송신 후 READY 출력, TIM2 4체배 계수, 준비 만료, 피드백·전원·센서·모드 고장 래치와 CAN bus-off 복구를 구현했다. 실측 전압 기준과 엔코더 부호가 없어 기본 빌드는 시험을 차단한다.
+- **검증** — STM32CubeIDE 2.2.0 Debug·Release 클린 빌드 성공. FPGA RTL의 A/B 전이를 호스트 TIM2 입력으로 사용하고 실제 CAN·모터·INA226 C 코드와 Python 제어기를 실행했다. Qt 전원 차단 프로필에서 시험 준비·활성·STOP을 관측하고 새 epoch의 정지 확인과 이전 명령 거부를 함께 확인했다. TEST에서 PWM 비교 레지스터 두 개는 0을 유지했다. 센서 고장 RESET은 backend에서 시험했다. 별도 최상위 RTL 실행에서 UART 프레임 52개를 backend가 순서대로 해석했다.
+- **추가 검토** — 같은 epoch에서 뒤늦게 도착한 이전 명령의 결과를 재현하도록 소비한 순번별 응답을 보관한다. 마지막 순번 255로 수락한 ARM_TEST는 시험 중에 세션을 갱신하지 않는다. FIFO0 overrun·HAL 수신 실패는 허가를 철회하고 통신 고장으로 래치한다. bus-off에서도 DIAG를 먼저 올리고 READY를 내린다.
+- **추가 검증** — 호스트에서 동일 요청 재수신·동일 순번의 다른 payload, 순번 255 이후 정상 STOP·FIFO overrun·수신 오류 및 GPIO 변경 순서를 확인했다. MCU Debug·Release 클린 빌드의 오류·경고는 0건이고 BSS는 8,680 B다. backend 198건, FPGA RTL 6개 벤치, Qt CTest 3개 및 전원 차단 프로필의 Qt 연동 시험이 통과했다.
+- **순번 소진 후 벤치 정지** — REAL 벤치 구동 중 순번 255를 소비한 후 B1을 놓으면 PWM은 0이지만 이전 epoch가 유지되는 문제를 호스트에서 재현했다. 입력 처리 시점마다 순번 소진과 구동 상태를 함께 확인하도록 수정했다. B1 해제와 방향 명령 150 ms 만료 각각에서 PWM 0, epoch 1회 갱신, 새 epoch의 순번 1 명령에 대한 개별 응답을 확인했다.
+- **실물 확인 대기** — 보드 다운로드, GPIO 배선, 전원·방향 교정, 물리 CAN 복구, PWM 파형과 실제 정지 시간. 호스트에서는 RTOS 실행 순서를 고정하고 주변장치를 대체했다.
+
 ## 2026-12-04 · Jetson 전원 차단 TEST 통합 전 모터 MCU 동작 재현
 
 - **담당·근거** — Motor MCU. [검토한 master 커밋](https://github.com/hckim-dev/can-motor-diagnostics/commit/a32ddb542d63210631f7a113e0e6df3126360a38), [공부 정리와 시험 결과](https://app.notion.com/p/42c6574e3a98810a9822c9b7afa40a55). GitHub와 로컬의 CAN, 모터, INA226 및 main 소스를 대조했다.
