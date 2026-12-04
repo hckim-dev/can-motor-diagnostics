@@ -90,8 +90,10 @@ void setPreviewText(QLabel* widget, const QString& text)
 
 void refreshPreviewText(QLabel* widget)
 {
-    widget->setText(
-        widget->fontMetrics().elidedText(widget->toolTip(), Qt::ElideRight, widget->contentsRect().width()));
+    auto lines = widget->toolTip().split('\n');
+    for (auto& line : lines)
+        line = widget->fontMetrics().elidedText(line, Qt::ElideRight, widget->contentsRect().width());
+    widget->setText(lines.join('\n'));
 }
 
 QString numberText(const QJsonValue& value, int precision = 0)
@@ -772,8 +774,10 @@ void MainWindow::renderButtons()
         testFlow->setToolTip(flowDetails);
         setTone(testFlow, real && !rpmInputValid ? "danger" : fpgaWarning ? "attention"
                                                                           : "accent");
-        if (description != command->toolTip())
+        if (description != command->toolTip()) {
+            command->setFixedHeight(description.contains('\n') ? 40 : 22);
             setPreviewText(command, description);
+        }
         updateFocusRing();
         return;
     }

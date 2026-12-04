@@ -103,6 +103,7 @@ void TcpObserver::loseConnection(const QString& reason)
         latestReason = "TCP_DISCONNECTED";
     }
     pending.clear();
+    waitingForStopState = false;
     latestId.clear();
     lastSnapshot = { };
     controlAllowed = false;
@@ -167,6 +168,7 @@ bool TcpObserver::acceptLine(const QByteArray& line)
         latestCommand.clear();
         latestStatus.clear();
         latestReason.clear();
+        latestStopState.clear();
         const auto capabilityField = data.value("capabilities");
         const auto capabilities = capabilityField.toArray();
         const bool readOnly = source == "replay" || capabilities.contains("replay") || capabilities.contains("diagnostics_read_only");
@@ -207,6 +209,15 @@ bool TcpObserver::acceptLine(const QByteArray& line)
     } else if (type == "control_result") {
         finishCommand(data.value("request_id").toString(), data.value("status").toString(),
             data.value("reason").toString());
+    } else if (type == "stop_confirmation") {
+        const auto stopState = data.value("stop_state").toString();
+        if (waitingForStopState && data.value("request_id") == latestId
+            && data.value("motor_epoch").toInteger() > 0
+            && (stopState == "STOPPED" || stopState == "FAULT")) {
+            latestStopState = stopState;
+            waitingForStopState = false;
+            emit commandChanged();
+        }
     } else if (type == "event" || type == "service") {
         emit packetReceived(type, data, monoMs);
     }
@@ -282,13 +293,22 @@ void TcpObserver::request(Command command, int argument)
     latestCommand = opcode(command);
     latestStatus.clear();
     latestReason.clear();
+    latestStopState.clear();
+    waitingForStopState = command == Command::Stop;
     pending.insert(id, command);
     if (sendControl("control_request",
             { { "request_id", id }, { "opcode", latestCommand }, { "argument", argument } })) {
         QTimer::singleShot(commandTimeoutMs, Qt::PreciseTimer, this,
-            [this, id] { finishCommand(id, "UNKNOWN_OUTCOME", "RESULT_TIMEOUT"); });
+            [this, id] {
+                finishCommand(id, "UNKNOWN_OUTCOME", "RESULT_TIMEOUT");
+                if (id == latestId && waitingForStopState) {
+                    waitingForStopState = false;
+                    emit commandChanged();
+                }
+            });
         emit commandChanged();
     } else if (pending.contains(id)) {
+        waitingForStopState = false;
         finishCommand(id, "UNKNOWN_OUTCOME", "TCP_DISCONNECTED");
     }
 }
@@ -328,5 +348,15 @@ QString TcpObserver::commandStatus() const
         status = tr("결과 미확인");
     else
         status = tr("응답 대기");
-    return latestCommand + QStringLiteral(" · ") + status + (latestReason.isEmpty() ? QString() : QStringLiteral(" · ") + latestReason);
+    auto text = latestCommand + QStringLiteral(" · ") + status
+        + (latestReason.isEmpty() ? QString() : QStringLiteral(" · ") + latestReason);
+    if (latestCommand == "STOP") {
+        if (waitingForStopState)
+            text += tr("\nMCU 상태 확인 대기");
+        else if (latestStopState.isEmpty())
+            text += tr("\nMCU 정지 상태 미확인");
+        else
+            text += tr("\nMCU 상태 확인 (%1)").arg(latestStopState);
+    }
+    return text;
 }

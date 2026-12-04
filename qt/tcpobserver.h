@@ -69,6 +69,8 @@ private:
     QString latestCommand;
     QString latestStatus;
     QString latestReason;
+    QString latestStopState;
+    bool waitingForStopState = false;
 
     QString host;
     quint16 port;

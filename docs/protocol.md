@@ -15,6 +15,8 @@
 
 통합 모니터는 첫 스냅샷 뒤 CAN·FPGA·기록의 `service` 메시지를 보내며, 이후 변경된 항목을 보냅니다. `data`에는 `name`, `status`, `reason`(없으면 `null`), `retries`, `dropped`가 들어갑니다. `retries`는 마지막으로 기록된 재시도 차수이고 `dropped`는 확인된 누적 손실입니다.
 
+STOP 요청 후 backend가 같은 MCU 부팅의 새 epoch에서 `STOPPED` 또는 `FAULT`를 확인하면 현재 연결에 `stop_confirmation`을 보냅니다. `data`에는 해당 STOP의 `request_id`, 관측한 `motor_epoch`, `stop_state`가 들어갑니다. 근거는 유효한 억제 제출 기준 이후 수신한 상태이며 확인 시간은 요청부터 2초입니다. Qt는 이 메시지와 기존 `control_result`를 도착 순서에 관계없이 함께 표시합니다.
+
 `event.data`에는 `event_id`, `category`, `code`, `severity`, `context`가 들어갑니다. 시험 판정은 `category=test`로 구분합니다. MCU가 보고한 고장 마스크 변경은 `fault/MOTOR_FAULT_CHANGED`로, 장치 단절·재연결·재시도와 CAN 수신 큐 손실은 `link`로 전달합니다. 원본에서 파생된 이벤트는 `context.record_id`를 포함합니다. 송신 시점에 관측한 motor·operator 링크 변화는 `link/LINK_CHANGED`로 보내며, 상태 만료를 고장 해제로 표시하지 않습니다.
 
 첫 스냅샷에 완료된 시험이 있으면 통합 모니터는 해당 회차의 판정 이벤트를 원래 `event_id`로 한 번 전달합니다. Qt는 최근 이벤트 100건과 표시 중인 판정의 ID로 중복을 걸러냅니다. 따라서 재접속해도 같은 판정이 이력에 다시 쌓이지 않습니다.

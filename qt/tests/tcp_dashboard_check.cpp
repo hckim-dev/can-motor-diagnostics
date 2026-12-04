@@ -114,6 +114,7 @@ private slots:
     void liveControlsFitCompactView();
     void invalidRpmDoesNotStart();
     void virtualStartStopAndReconnect();
+    void stopConfirmationOrder();
     void readOnlyOverridesProfile();
     void rejectsCommandBeforeExpiryTimerRuns();
     void commandPreconditions_data();
@@ -785,6 +786,39 @@ void TcpDashboardCheck::virtualStartStopAndReconnect()
     QVERIFY(!command->toolTip().contains("START_REAL"));
 }
 
+void TcpDashboardCheck::stopConfirmationOrder()
+{
+    for (const int confirmationSequence : { 0, 4, 5 }) {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        TcpObserver observer("127.0.0.1", server.serverPort(), nullptr, TcpObserver::Profile::VirtualCan);
+        observer.start();
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto* peer = server.nextPendingConnection();
+        peer->write(hello() + packet("snapshot", 1, controlSnapshot()));
+        QTRY_VERIFY(observer.canRequest(TcpObserver::Command::Stop));
+        observer.request(TcpObserver::Command::Stop);
+        ControlMessages wire;
+        QTRY_VERIFY((wire.read(peer), wire.requests.size() == 1));
+        const auto id = wire.requests.first().toObject().value("request_id");
+        const QJsonObject reply { { "request_id", id }, { "status", "REJECTED" }, { "reason", "BAD_EPOCH" } };
+        QJsonObject confirmation { { "request_id", "unrelated" }, { "motor_epoch", 65538 }, { "stop_state", "STOPPED" } };
+        peer->write(packet("stop_confirmation", 2, confirmation) + packet("snapshot", 3, controlSnapshot()));
+        const int replySequence = confirmationSequence == 4 ? 5 : 4;
+        if (confirmationSequence != 0)
+            confirmation.insert("request_id", id);
+        peer->write(confirmationSequence == 4 ? packet("stop_confirmation", 4, confirmation) : packet("control_result", 4, reply));
+        QTRY_VERIFY(observer.commandStatus().contains(confirmationSequence == 4 ? "STOPPED" : "BAD_EPOCH"));
+        peer->write(replySequence == 5 ? packet("control_result", 5, reply) : packet("stop_confirmation", 5, confirmation));
+        if (confirmationSequence == 0) {
+            QTRY_VERIFY_WITH_TIMEOUT(observer.commandStatus().contains("정지 상태 미확인"), 3000);
+            QVERIFY(observer.commandStatus().contains("BAD_EPOCH"));
+            continue;
+        }
+        QTRY_VERIFY(observer.commandStatus().contains("BAD_EPOCH") && observer.commandStatus().contains("STOPPED"));
+    }
+}
+
 void TcpDashboardCheck::readOnlyOverridesProfile()
 {
     using Profile = TcpObserver::Profile;
@@ -951,8 +985,10 @@ void TcpDashboardCheck::backendControlInterop()
     const auto variant = qEnvironmentVariable("CAN_DO_TEST_CONTROL");
     const bool real = variant == "real";
     const bool basic = variant == "arm";
+    const bool firmware = variant == "firmware";
     MainWindow window;
     window.observeTcp("127.0.0.1", port,
+        firmware ? TcpObserver::Profile::PowerOffTest :
         basic ? TcpObserver::Profile::ArmMock : TcpObserver::Profile::VirtualCan);
     window.show();
     auto* primary = window.findChild<QPushButton*>("primary");
@@ -963,10 +999,14 @@ void TcpDashboardCheck::backendControlInterop()
     primary->click();
     QTRY_VERIFY_WITH_TIMEOUT(command->toolTip().contains("처리 완료"), 4000);
     QTRY_VERIFY(label(window, "motorState").contains(real ? "RUNNING" : "TEST_ARMED"));
+    if (firmware)
+        QTRY_VERIFY(label(window, "motorState").contains("TEST_ACTIVE"));
     if (!basic) {
         stop->click();
         QTRY_VERIFY(command->toolTip().startsWith("STOP"));
         QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
+        if (firmware)
+            QTRY_VERIFY(command->toolTip().contains("BAD_EPOCH") && command->toolTip().contains("STOPPED"));
     }
 }
 

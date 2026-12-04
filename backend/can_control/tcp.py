@@ -31,6 +31,11 @@ class CanControl:
             )
             if previous.stream_id == stream_id:
                 messages.append(result)
+        while self.controller.stop_confirmations:
+            confirmation = self.controller.stop_confirmations.popleft()
+            previous = self.requests[uuid.UUID(confirmation["request_id"])]
+            if previous.stream_id == stream_id:
+                messages.append(confirmation)
         return messages
 
 

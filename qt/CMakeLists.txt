@@ -67,6 +67,7 @@ if(CAN_DO_BUILD_QT_CHECKS)
             liveControlsFitCompactView
             invalidRpmDoesNotStart
             virtualStartStopAndReconnect
+            stopConfirmationOrder
             readOnlyOverridesProfile
             rejectsCommandBeforeExpiryTimerRuns
             commandPreconditions

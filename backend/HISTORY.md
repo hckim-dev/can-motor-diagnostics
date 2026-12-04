@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-04 · STOP 명령 응답과 MCU 정지 상태 표시
+
+- **담당·근거** — backend·Qt 연동. [CAN 제어기](can_control/controller.py), [TCP 규격](../docs/protocol.md), [Qt TCP 상태 처리](../qt/tcpobserver.cpp)
+- **문제** — 억제가 먼저 처리되면 이전 epoch의 STOP은 `BAD_EPOCH`로 거부될 수 있다. Qt에서는 명령 응답만 표시돼 MCU가 새 epoch에서 정지 상태를 보고한 사실을 확인하기 어려웠다.
+- **판단과 변경** — 유효한 억제 제출 뒤 같은 MCU 부팅의 새 epoch에서 수신한 정지 상태를 STOP 요청 ID로 연결했다. Qt는 수신 순서와 관계없이 명령 응답과 MCU 상태를 두 줄로 표시한다. 확인 근거가 2초 안에 도착하지 않으면 MCU 정지 상태 미확인으로 표시한다.
+- **검증** — TCP 목업에서 같은 STOP에 대한 `BAD_EPOCH`와 새 epoch의 `STOPPED`가 전달되는 것을 확인했다. Qt 검사에서 도착 순서가 다른 두 경우와 다른 요청 ID를 확인했다. 실물 PWM과 축 정지 측정은 미실행이다.
+
 ## 2026-12-04 · 읽기 전용 TCP 목업의 Qt 연결 복구
 
 - **담당·근거** — backend·Qt 연동. [목업](tcp_mock.py), [독립 클라이언트 검사](../tests/check_tcp_mock.py), [Qt 연동 검사](../qt/tests/tcp_dashboard_check.cpp)

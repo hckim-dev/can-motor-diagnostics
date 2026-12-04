@@ -264,6 +264,7 @@ class ControllerTest(unittest.TestCase):
         self.input(3, state(flags=TEST_SUPPLY_OFF))
         self.poll(3)
         self.assertIsNotNone(self.control.inhibit)
+        self.assertFalse(self.control.stop_confirmations)
         self.input(
             4,
             hello(EPOCH + 1),
@@ -272,6 +273,10 @@ class ControllerTest(unittest.TestCase):
         )
         self.assertIsNone(self.control.inhibit)
         self.assertFalse(self.outcomes())
+        self.assertEqual(
+            self.control.stop_confirmations.popleft(),
+            {"request_id": "stop", "motor_epoch": EPOCH + 1, "stop_state": "STOPPED"},
+        )
         self.input(
             5, response(EPOCH, 2, status=2, detail=1, resulting_state=State.STOPPED)
         )
@@ -908,12 +913,24 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
                         opcode="STOP",
                         argument=0,
                     )
-                    stop_result = (await self.wait_for(reader, "control_result"))[
-                        "data"
-                    ]
+                    stop_messages = {}
+                    for _ in range(2):
+                        message = await self.wait_for(
+                            reader, ("control_result", "stop_confirmation")
+                        )
+                        stop_messages[message["type"]] = message["data"]
+                    stop_result = stop_messages["control_result"]
                     self.assertEqual(
                         (stop_result["request_id"], stop_result["reason"]),
                         (stop_id, "BAD_EPOCH"),
+                    )
+                    self.assertEqual(
+                        stop_messages["stop_confirmation"],
+                        {
+                            "request_id": stop_id,
+                            "motor_epoch": arm["motor_epoch"] + 1,
+                            "stop_state": "STOPPED",
+                        },
                     )
                     stopped = await self.wait_for(
                         reader,
@@ -978,10 +995,12 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
         await writer.drain()
 
     async def wait_for(self, reader, kind, predicate=lambda row: True):
+        kinds = (kind,) if isinstance(kind, str) else kind
+
         async def search():
             while line := await reader.readline():
                 message = json.loads(line)
-                if message["type"] == kind and predicate(message):
+                if message["type"] in kinds and predicate(message):
                     return message
             raise EOFError("예상한 TCP 메시지 전에 연결이 종료됐다")
 

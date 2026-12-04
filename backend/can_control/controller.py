@@ -38,6 +38,7 @@ PERMIT_PERIOD_NS = 50 * NS_PER_MS
 POLL_INTERVAL = 0.01
 SEND_TIMEOUT_NS = 50 * NS_PER_MS
 RESULT_TIMEOUT_NS = 300 * NS_PER_MS
+STOP_CONFIRM_TIMEOUT_NS = 2_000 * NS_PER_MS
 ACTIVE_STATES = (State.RUNNING, State.TEST_ARMED, State.TEST_ACTIVE)
 RESULT_STATUSES = ("ACCEPTED", "COMPLETED", "REJECTED", "FAILED")
 RESULT_REASONS = (
@@ -87,6 +88,9 @@ class PendingCommand:
 class InhibitRequest:
     epoch: int
     sent_after_record: int | None = None
+    request_id: str | None = None
+    request_boot: int = 0
+    confirm_until_ns: int = 0
 
 
 class CanController:
@@ -121,6 +125,7 @@ class CanController:
         self.pending: PendingCommand | None = None
         self.inhibit: InhibitRequest | None = None
         self.outcomes: deque[Outcome] = deque()
+        self.stop_confirmations: deque[dict] = deque()
 
     def heartbeat(self, now_ns):
         self.advance_time(now_ns)
@@ -211,7 +216,7 @@ class CanController:
             and self.inhibit is None
         ):
             self.start_inhibit("ACTIVE_WITHOUT_PERMIT")
-        self.check_inhibit_confirmation(state)
+        self.check_inhibit_confirmation(state, now_ns)
 
     def can_grant(self, state):
         return (
@@ -239,7 +244,7 @@ class CanController:
         if self.pending is not None and (renew or self.pending.opcode != Opcode.STOP):
             self.cancel_pending(reason)
 
-    def check_inhibit_confirmation(self, state):
+    def check_inhibit_confirmation(self, state, now_ns):
         inhibit = self.inhibit
         if (
             inhibit is not None
@@ -249,6 +254,18 @@ class CanController:
             and state.state in STOP_STATES
             and self.receiver.state.ingest_seq > inhibit.sent_after_record
         ):
+            if (
+                inhibit.request_id is not None
+                and now_ns < inhibit.confirm_until_ns
+                and state.epoch >> 16 == inhibit.request_boot
+            ):
+                self.stop_confirmations.append(
+                    {
+                        "request_id": inhibit.request_id,
+                        "motor_epoch": state.epoch,
+                        "stop_state": state.state.name,
+                    }
+                )
             self.inhibit = None
             self.next_permit_ns = 0
 
@@ -344,6 +361,9 @@ class CanController:
             if not self.receiver.motor_known(now_ns):
                 return Outcome(request_id, "UNKNOWN_OUTCOME", "STOP_INHIBIT_ONLY")
             self.stop_request_id = request_id
+            self.inhibit.request_id = request_id
+            self.inhibit.request_boot = self.epoch >> 16
+            self.inhibit.confirm_until_ns = now_ns + STOP_CONFIRM_TIMEOUT_NS
             if self.cmd_seq >= MAX_CMD_SEQ:
                 return Outcome(request_id, "UNKNOWN_OUTCOME", "STOP_INHIBIT_ONLY")
         else:

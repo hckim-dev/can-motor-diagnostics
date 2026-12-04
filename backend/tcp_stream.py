@@ -189,7 +189,12 @@ class TcpStream:
                     if session:
                         session.expire(now)
                         for result in self.pending_results(session):
-                            await send("control_result", result)
+                            kind = (
+                                "stop_confirmation"
+                                if "stop_state" in result
+                                else "control_result"
+                            )
+                            await send(kind, result)
                     for kind, data in self.notifications():
                         await send(kind, data)
                     now = loop.time()
