@@ -80,6 +80,8 @@ void Error_Handler(void);
 #define SWO_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
+#define MODE_Pin GPIO_PIN_2
+#define MODE_GPIO_Port GPIOC
 
 /* USER CODE END Private defines */
 

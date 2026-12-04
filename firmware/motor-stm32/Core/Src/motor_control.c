@@ -122,6 +122,74 @@ void MotorControl_GetTelemetry(bool *running, uint16_t *pwmPermille)
     taskEXIT_CRITICAL();
 }
 
+static void startPwm(TIM_HandleTypeDef *timer)
+{
+    setPwm(timer, MOTOR_DIR_NONE, 0U);
+    if (HAL_TIM_PWM_Start(timer, TIM_CHANNEL_1) != HAL_OK ||
+        HAL_TIM_PWM_Start(timer, TIM_CHANNEL_2) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+void MotorControl_RunButtonScenario(TIM_HandleTypeDef *timer)
+{
+    const uint32_t counts = __HAL_TIM_GET_AUTORELOAD(timer) + 1U;
+    const uint32_t debounceMs = 30U;
+    const uint32_t fullHoldMs = 5000U;
+    MotorPhase phase = MOTOR_OFF;
+    uint32_t phaseStartedMs = 0U;
+    uint32_t changedAt = HAL_GetTick();
+    /* Require a stable release first, including after power-up or TEST mode. */
+    bool previousPressed = true;
+    bool readyForPress = false;
+
+    startPwm(timer);
+    for (;;)
+    {
+        const uint32_t now = HAL_GetTick();
+        const bool pressed = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET;
+        const bool realMode = HAL_GPIO_ReadPin(MODE_GPIO_Port, MODE_Pin) == GPIO_PIN_RESET;
+        if (pressed != previousPressed)
+        {
+            changedAt = now;
+            previousPressed = pressed;
+        }
+
+        if (!realMode)
+        {
+            setPwm(timer, MOTOR_DIR_NONE, 0U);
+            phase = MOTOR_OFF;
+            readyForPress = false;
+            changedAt = now;
+        }
+        else if (phase == MOTOR_OFF && now - changedAt >= debounceMs)
+        {
+            if (!pressed)
+                readyForPress = true;
+            else if (readyForPress)
+            {
+                readyForPress = false;
+                phase = MOTOR_START_LOW;
+                phaseStartedMs = now;
+                setPwm(timer, MOTOR_DIR_FORWARD, counts * lowDuty / 100U);
+            }
+        }
+        else if (phase == MOTOR_START_LOW && now - phaseStartedMs >= startHoldMs)
+        {
+            phase = MOTOR_RUN;
+            phaseStartedMs = now;
+            setPwm(timer, MOTOR_DIR_FORWARD, counts * 75U / 100U);
+        }
+        else if (phase == MOTOR_RUN && now - phaseStartedMs >= fullHoldMs)
+        {
+            setPwm(timer, MOTOR_DIR_NONE, 0U);
+            phase = MOTOR_OFF;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5U));
+    }
+}
+
 static void motorTask(void *argument)
 {
     TIM_HandleTypeDef *timer = argument;
@@ -134,13 +202,7 @@ static void motorTask(void *argument)
     MotorDirection activeDirection = MOTOR_DIR_NONE;
     uint32_t phaseStartedMs = 0U;
 
-    setPwm(timer, MOTOR_DIR_NONE, 0U);
-    if (HAL_TIM_PWM_Start(timer, TIM_CHANNEL_1) != HAL_OK ||
-        HAL_TIM_PWM_Start(timer, TIM_CHANNEL_2) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
+    startPwm(timer);
     uint32_t nextStackCheck = HAL_GetTick();
     for (;;)
     {

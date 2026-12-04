@@ -162,7 +162,8 @@ int main(void)
   MX_TIM2_Init();
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
-  motorBoot = nextMotorBoot();
+  if (!MOTOR_BUTTON_SCENARIO)
+    motorBoot = nextMotorBoot();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -193,7 +194,8 @@ int main(void)
   {
     Error_Handler();
   }
-  main_MotorControl(&htim3);
+  if (!MOTOR_BUTTON_SCENARIO)
+    main_MotorControl(&htim3);
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -498,6 +500,13 @@ static void MX_GPIO_Init(void)
   HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
 /* USER CODE BEGIN MX_GPIO_Init_2 */
+  if (MOTOR_BUTTON_SCENARIO)
+  {
+    GPIO_InitStruct.Pin = MODE_Pin;
+    GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+    GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+    HAL_GPIO_Init(MODE_GPIO_Port, &GPIO_InitStruct);
+  }
 /* USER CODE END MX_GPIO_Init_2 */
 }
 
@@ -516,7 +525,10 @@ void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
   (void)argument;
-  CAN_Com_Run(&hcan, &hi2c1, &htim2, motorBoot);
+  if (MOTOR_BUTTON_SCENARIO)
+    MotorControl_RunButtonScenario(&htim3);
+  else
+    CAN_Com_Run(&hcan, &hi2c1, &htim2, motorBoot);
   /* USER CODE END 5 */
 }
 
