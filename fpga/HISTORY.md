@@ -1,5 +1,35 @@
 # FPGA 개발 기록
 
+## 2026-12-04 · 실측 재생 소스 master 업로드 범위
+
+- **담당·근거** — 사용자가 `master`에서 `origin`으로 푸시하도록 요청한 뒤 소스만 올리도록 범위를 지정했다.
+- **판단과 변경** — RTL·필수 ROM·변환 도구·테스트·XPR·README/HISTORY를 반영한다. 원본 측정 CSV, 로컬 manifest, bitstream·MCS·PRM 및 Vivado 생성 파일은 제외한다. 원본 없이도 제공된 ROM으로 합성·RTL 검사가 가능하며, 원본 파일 대조 Python 검사만 원본이 없을 때 이유를 표시하고 SKIP하도록 했다. CSV를 로컬에 제공하면 기존 전체 전이 대조를 그대로 실행한다.
+- **검증 범위** — 기존 기록의 시뮬레이션·합성·배선·bitgen·다운로드 및 UART 결과를 보존한다. 실제 A/B 파형과 STM32 실측 파형 진단 연동은 미검증 상태다.
+
+## 2026-12-04 · Basys3 다운로드와 실물 UART 확인
+
+- **담당·근거** — 사용자가 모터 전원 차단과 JA1/JA2의 STM32/MUX 분리 확인에 동의해 새 bitstream 다운로드를 진행했다. 영구 플래시 파일과 기존 `basys3.mcs`는 변경하지 않았다.
+- **보드 설정** — Vivado 2021.2에서 이전에 확인한 Basys3 `xc7a35t_0`에 `.local/pwm-profile/measured_top.bit`를 `program_hw_devices`로 다운로드했다. 첫 스크립트는 다운로드 후 이 버전에 없는 DONE 속성을 조회해 종료됐다. 재다운로드 없이 속성 목록을 조회해 올바른 `BIT13_DONE_INTERNAL_SIGNAL_STATUS=1`, `BIT14_DONE_PIN=1`, `BIT04_END_OF_STARTUP_(EOS)_STATUS=1`, `BIT00_CRC_ERROR=0`을 확인했다. 확인 스크립트의 속성 이름도 바로잡았다.
+- **실물 UART** — Windows FTDI 장치 식별자로 같은 Basys3의 COM3을 확인하고 115200 8N1에서 2.5초 동안 551바이트를 읽었다. 기존 `backend.fpga_uart` 수신기로 해석해 완전한 STATUS 25개에서 CRC 및 연속 순번 검사를 PASS하고 FPGA tick 차분이 모두 100000 us임을 확인했다. 캡처 끝의 1바이트는 프레임 중간에 읽기를 끝낸 잔여 데이터로 완전 프레임 검사에서 제외했다. STATUS flags=3으로 READY/DIAG HIGH가 기록됐으나 분리된 입력의 실제 구동원은 확인하지 않았으므로 STM32 결선·진단 상태의 PASS로 해석하지 않는다.
+- **다음 검증 요청** — 다운로드·설정 완료·실물 UART는 확인했으나 계측기 제어 수단이 없어 A/B 파형을 직접 측정하지 않았다. FPGA 담당자는 SW14 ON, SW13 OFF/SW12 ON에서 BTNL을 눌러 JA1/JA2의 NORMAL 7초를 캡처하고, NO_EDGE·GAP_500도 별도 캡처해 원본 전이·2초 주입·500ms 복귀·종료를 대조한다. 기록은 `.local/pwm-profile/program*.log`, `board_uart.bin`, `board_uart.jsonl`, `board_uart_summary.json`에 있다.
+
+## 2026-12-04 · 실측 프로파일 bitstream 생성과 보드 인식
+
+- **담당·근거** — 사용자가 새 bitstream 생성과 실물 검증을 요청했다. 현재 RTL·ROM 파일이 검증된 배선 체크포인트보다 새로 변경되지 않았음을 확인하고 해당 체크포인트를 사용했다.
+- **생성 결과** — Vivado 2021.2의 `open_checkpoint measured_top_routed.dcp`, `write_bitstream -force measured_top.bit`가 성공했다. 첫 제한 환경 실행은 출력 폴더 쓰기 권한 오류로 중단되어 허용된 실행 환경에서 재실행했다. 생성 파일은 `.local/pwm-profile/measured_top.bit`, 크기 899857바이트, SHA-256 `ACA68EE3748EFC2DC1993316E556F2C54AB75F7DA739774BFB0BA1FCE45BD2C9`다. bitgen 오류 0건, 기존 BRAM 비동기 리셋 관련 DRC 등 경고 21건을 확인했다.
+- **실물 연결 확인** — 로컬 Vivado hw_server에서 Digilent 하드웨어 타깃을 열어 `xc7a35t_0`를 확인하고 닫았다. 이는 JTAG 연결 확인이며 새 설계 다운로드·출력 파형 검증 PASS는 아니다.
+- **미실행·다음 확인** — 사용자에게 모터 전원 차단과 JA1/JA2의 STM32/MUX 분리 및 로직 분석기 연결 상태를 질문했으나 이 기록 시점에는 답을 받지 못했다. 보드 프로그래밍, 버튼 조작, 로직 분석기 캡처·원본 비교와 STM32 연동은 미실행이다. 준비 상태 확인 후 새 bitstream을 다운로드하고 NORMAL·NO_EDGE·GAP의 출력 시간을 실측한다.
+
+## 2026-12-04 · PWM 25/75 실측 엔코더 로컬 재생
+
+- **담당·근거** — 사용자는 `pwm.csv`를 최종 입력으로 지정하고 PWM 25로 2초, 75로 5초 구동한 파형을 모조 시나리오로 구현하도록 요청했다. PB3(SCLK)=엔코더 A, PB4(MISO)=엔코더 B 연결을 사용자에게 확인했다. 기존 `pwm225575.csv`와 bitstream·Vivado 임시 산출물은 변경하지 않았다. 단일 에이전트가 구현·검증했으며 실물 측정은 수행하지 않았다.
+- **원본 분석** — CSV는 8.816640초이고 첫 A/B 전이는 0.180806375초의 01→00이다. 이 시점을 재생 원점으로 삼아 이후 7초의 26,655개 전이를 추출했다. PB3/PB4 외의 채널은 고정 상태다. 원본 PWM 명령선은 없어 정확한 25→75 명령 시각은 확인할 수 없으며, 2초 주입은 사용자 조건에 맞춘 시나리오 경계다. 측정 위상은 기존 00→01→11→10 기본 파형과 반대이고 원본 채널 방향을 보존했다. RPM 환산용 회전당 카운트는 미확정이다.
+- **판단과 변경** — 기존 STM32 배치의 20 Hz 준비·시험 계약은 보존하고 SW14 ON 로컬 시나리오에만 실측 재생을 적용했다. `captured_encoder.v`는 동기식 ROM에서 A/B 상태와 절대 전이 시간을 읽고, START 재시작·HOLD·다음 전이 즉시 RESUME·끝 상태 유지·IDLE/리셋 00 복귀를 수행한다. 기존 `encoder_ab`·UART·계측·입력·FND RTL과 핀 배정은 유지했다. `scenario_ctrl`에는 기존값을 기본으로 하는 로컬 시간 파라미터만 추가하고 Top에서 2초 주입·7초 NORMAL/NO_EDGE 종료·7.5초 GAP 종료를 지정했다. GAP은 500 ms 동안 재생을 멈춘 뒤 다음 실측 전이부터 이어간다. 로컬 재생은 UART 시험 회차 이벤트를 만들지 않는다.
+- **재현·산출물** — `python fpga/build_pwm_profile.py`가 원본을 검증해 100 MHz용 `pwm_profile.mem`과 출처 SHA-256·채널·조건·원점·방향·한계를 담은 `pwm_profile.json`을 생성한다. 절대 전이 시각을 가장 가까운 10 ns로 반올림해 최대 5 ns 오차로 만들며, 짧은 펄스나 역방향 전이를 임의 필터링하지 않는다. 부팅 전 무전이와 선택한 7초 이후는 재생에서 제외하고 원본 파일은 보존한다. ROM·RTL·벤치의 XPR 등록, 기존 실행 스크립트의 ROM 복사와 새 벤치 목록, README 재생 조작을 반영했다.
+- **시뮬레이션** — `python -m unittest discover -s fpga -p test_pwm_profile.py`의 정상 변환·잘못된 입력 거부·실측 전이 전체 대조 3개 검사 PASS. Icarus의 `tb_captured_encoder`는 ROM 전체 26,655개 전이 전후의 출력과 10 ns 격자 시각, 마지막 상태 유지, HOLD/RESUME·리셋 PASS. 긴 유휴 카운터만 점프하므로 실제 7초 전체의 매 100 MHz 클록을 시뮬레이션한 결과는 아니다. `tb_local_profile`은 실제 Top의 출력 선택·2초 주입·7초 종료·500 ms 복귀·7.5초 종료·모드 해제와 배치 격리를 PASS했다. 기존 `tb_top_integrated`, `tb_input_test_control`, `tb_board_controls`, `tb_event_scheduler`, `tb_fnd_controller`도 PASS했다. XPR 소스 존재·XML, PowerShell 구문, git diff --check를 확인했다.
+- **합성·타이밍** — Vivado 2021.2, xc7a35tcpg236-1, 저장소 XDC로 합성·opt/place/route PASS. ROM 초기화 파일 읽기 성공과 Block RAM 34/50, LUT 3961/20800 사용을 확인했다. 배선 후 WNS=0.771 ns, TNS=0, WHS=0.061 ns, THS=0이다. DRC 오류는 0건이나 비동기 reset_sync가 기존 UART FIFO와 새 ROM의 BRAM 제어에 도달한다는 REQP-1839 경고 20건과 보고 개수 제한 경고 1건이 있다. 리셋 구조는 이번 범위에서 변경하지 않았으며 무경고 통과로 보고하지 않는다. 로그·보고서·배선 체크포인트는 `.local/pwm-profile/`에 보관했다.
+- **다음 검증 요청** — 새 bitstream 생성·다운로드와 실제 7초 파형 재측정은 미실행이다. FPGA 담당자는 JA1/JA2를 로직 분석기로 측정해 원본과 전이 간격·방향·정지/복귀를 대조한다. STM32 진단 연동에 이 실측 파형을 적용하는 작업과 외부 I/O 타이밍 검증은 이번 범위에 포함하지 않았다.
+
 ## 2026-12-03 · UART 기준 구간의 시작 시각 정렬
 
 - **담당·근거** — 사용자 요청으로 READY·STOP·리셋 경계와 UART 시험 시각을 v1.5 C8 및 Jetson 판정 코드에 대조했다. 한 에이전트가 수정과 검증을 수행했다.

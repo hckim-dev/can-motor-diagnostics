@@ -88,7 +88,12 @@ module top #(
     // shortcut: board buttons supply batch pulses until the UART command format is agreed.
     wire batch_start = !sw_sync[2] && start_pulse && !stop_pulse;
     wire batch_stop = stop_pulse;
-    scenario_ctrl controller (
+    scenario_ctrl #(
+        .LOCAL_BASELINE_US(2_000_000),
+        .LOCAL_NORMAL_END_US(7_000_000),
+        .LOCAL_FAULT_END_US(7_000_000),
+        .LOCAL_GAP_END_US(7_500_000)
+    ) controller (
         .clk(w_clk), .reset(core_reset), .batch_start(batch_start), .batch_stop(batch_stop),
         .ready(ready), .ready_rise(ready_rise), .ready_fall(ready_fall),
         .diag(diag), .diag_rise(diag_rise), .diag_seen(diag_seen), .tick_us(tick_us),
@@ -100,11 +105,18 @@ module top #(
         .local_active(local_active), .batch_active(batch_active),
         .active_batch_run(active_batch_run), .hold_at_boundary(hold_at_boundary)
     );
+    wire basic_a, basic_b, captured_a, captured_b;
     encoder_ab encoder (
         .clk(w_clk), .reset(core_reset), .tick_ce(tick_ce), .wave_cmd(wave_cmd),
         .hold_at_boundary(hold_at_boundary),
-        .enc_a(enc_a), .enc_b(enc_b)
+        .enc_a(basic_a), .enc_b(basic_b)
     );
+    captured_encoder measured_encoder (
+        .clk(w_clk), .reset(core_reset || !local_active), .wave_cmd(wave_cmd),
+        .enc_a(captured_a), .enc_b(captured_b)
+    );
+    assign enc_a = local_active ? captured_a : basic_a;
+    assign enc_b = local_active ? captured_b : basic_b;
     diag_capture capture (
         .clk(w_clk), .reset(core_reset), .start_evt(start_evt), .inject_evt(inject_evt),
         .diag_rise(diag_rise && active_batch_run),
