@@ -26,6 +26,11 @@ RpmPlot::RpmPlot(QWidget* parent)
     : QWidget(parent)
 {
     setAccessibleName(tr("최근 30초 회전 속도 그래프"));
+    waveformReveal.setDuration(100);
+    connect(&waveformReveal, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        visibleProgress = value.toDouble();
+        update();
+    });
 }
 
 void RpmPlot::setSeries(const QJsonArray& values, const QString& source, bool scaleToValues)
@@ -54,6 +59,70 @@ void RpmPlot::setSeries(const QJsonArray& values, const QString& source, bool sc
     update();
 }
 
+void RpmPlot::setDemoWaveform(const QJsonObject& waveform)
+{
+    const bool wasDemo = !demoWaveform.isEmpty();
+    demoWaveform = waveform;
+    if (wasDemo != !waveform.isEmpty())
+        setAccessibleName(waveform.isEmpty() ? tr("최근 30초 회전 속도 그래프") : tr("모의 엔코더 A/B 파형"));
+    const double progress = waveform.value("progress").toDouble();
+    if (waveform.value("points").toArray().isEmpty() || progress < visibleProgress) {
+        waveformReveal.stop();
+        visibleProgress = 0;
+    } else if (waveformReveal.endValue().toDouble() != progress || visibleProgress == 0) {
+        waveformReveal.stop();
+        waveformReveal.setStartValue(visibleProgress);
+        waveformReveal.setEndValue(progress);
+        waveformReveal.start();
+    }
+    update();
+}
+
+void RpmPlot::drawDemoWaveform(QPainter& painter) const
+{
+    const QRectF plot(52, 49, qMax(1, width() - 66), qMax(1, height() - 83));
+    const auto points = demoWaveform.value("points").toArray();
+    const int injection = qBound(1, demoWaveform.value("injection_index").toInt(20), 100);
+    const double reveal = qBound(0.0, visibleProgress, 2.0 * injection);
+    const auto x = [&](double index) { return plot.left() + plot.width() * index / (2 * injection); };
+    const auto y = [&](int channel, int level) {
+        return plot.top() + plot.height() * (0.35 + channel * 0.5 - level * 0.22);
+    };
+    painter.fillRect(plot, background);
+    for (int channel = 0; channel < 2; ++channel) {
+        painter.setPen(grid);
+        for (int level = 0; level <= 1; ++level)
+            painter.drawLine(QPointF(plot.left(), y(channel, level)), QPointF(plot.right(), y(channel, level)));
+        const QColor color = channel == 0 ? measured : QColor("#B8E775");
+        painter.setPen(color);
+        painter.drawText(QRectF(0, y(channel, 0) - 20, 46, 22), Qt::AlignRight | Qt::AlignVCenter,
+            channel == 0 ? tr("A") : tr("B"));
+        QPainterPath trace;
+        for (int index = 0; index < int(points.size()) && index <= reveal; ++index) {
+            const int level = qBound(0, points.at(index).toArray().at(channel).toInt(), 1);
+            const double amplitude = y(channel, level);
+            if (index == 0)
+                trace.moveTo(x(0), amplitude);
+            else {
+                trace.lineTo(x(index), trace.currentPosition().y());
+                trace.lineTo(x(index), amplitude);
+            }
+        }
+        if (!points.isEmpty())
+            trace.lineTo(x(reveal), trace.currentPosition().y());
+        painter.setPen(QPen(color, 2));
+        painter.drawPath(trace);
+    }
+    if (demoWaveform.value("injected").toBool() && reveal >= injection) {
+        painter.setPen(QPen(QColor("#FFCD83"), 1.5, Qt::DashLine));
+        painter.drawLine(QPointF(x(injection), plot.top()), QPointF(x(injection), plot.bottom()));
+        painter.drawText(QRectF(x(injection) + 8, plot.top() + 4, 128, 20), tr("NO_EDGE 주입"));
+    }
+    painter.setPen(muted);
+    painter.drawText(QRectF(plot.left(), plot.bottom() + 4, plot.width(), 22),
+        Qt::AlignLeft | Qt::AlignVCenter, demoWaveform.value("phase").toString());
+}
+
 void RpmPlot::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
@@ -61,6 +130,11 @@ void RpmPlot::paintEvent(QPaintEvent*)
     QFont textFont = font();
     textFont.setPixelSize(12);
     painter.setFont(textFont);
+
+    if (!demoWaveform.isEmpty()) {
+        drawDemoWaveform(painter);
+        return;
+    }
 
     const QRectF plot(44, 48, width() - 54, height() - 84);
     const int lastIndex = qMax(1, int(series.size()) - 1);

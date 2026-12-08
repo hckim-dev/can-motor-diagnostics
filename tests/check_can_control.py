@@ -833,7 +833,7 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
         demo = NoEdgeDemo()
         with (
             patch("backend.tcp_no_edge_demo.ARMED_NS", 350 * NS_PER_MS),
-            patch("backend.tcp_no_edge_demo.FAULT_NS", 700 * NS_PER_MS),
+            patch("backend.tcp_no_edge_demo.FAULT_NS", 1150 * NS_PER_MS),
         ):
             worker = asyncio.create_task(demo.run_bus())
             try:
@@ -867,12 +867,20 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
                             reply = await self.wait_for(reader, "control_result")
                             self.assertEqual(reply["data"]["status"], "COMPLETED")
                             snapshots = []
+                            injection = None
                             for state in ("TEST_ARMED", "TEST_ACTIVE", "FAULT"):
                                 row = await self.wait_for(
                                     reader, "snapshot",
                                     lambda row: row["data"]["motor"]["state"] == state,
                                 )
                                 snapshots.append(row["data"])
+                                if state == "TEST_ACTIVE":
+                                    row = await self.wait_for(
+                                        reader, "snapshot",
+                                        lambda row: row["data"]["motor"]["state"] == "TEST_ACTIVE"
+                                        and row["data"]["demo_waveform"]["injected"],
+                                    )
+                                    injection = row["data"]["demo_waveform"]
                             armed, active, fault = snapshots
                             run_id = armed["test"]["run_id"]
                             self.assertTrue(run_id)
@@ -882,6 +890,15 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(fault["test"]["scenario_id"], 2)
                             self.assertEqual(fault["test"]["status"], "PASS")
                             self.assertEqual(fault["motor"]["fault_mask"], 4)
+                            waveform = fault["demo_waveform"]
+                            boundary = waveform["injection_index"]
+                            points = waveform["points"]
+                            self.assertFalse(active["demo_waveform"]["injected"])
+                            self.assertLess(active["demo_waveform"]["progress"], boundary)
+                            self.assertGreaterEqual(injection["progress"], boundary)
+                            self.assertLess(injection["progress"], waveform["progress"])
+                            self.assertGreater(len({tuple(point) for point in points[:boundary]}), 1)
+                            self.assertEqual(points[boundary:], [points[boundary - 1]] * (len(points) - boundary))
                             self.assertGreater(fault["motor"]["epoch"], armed["motor"]["epoch"])
                             await self.send(
                                 writer, "control_request", stream,
@@ -895,6 +912,7 @@ class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
                             )
                             self.assertEqual(idle["data"]["test"]["status"], "IDLE")
                             self.assertIsNone(idle["data"]["test"]["run_id"])
+                            self.assertEqual(idle["data"]["demo_waveform"]["points"], [])
                         finally:
                             heartbeat.cancel()
                             await asyncio.gather(heartbeat, return_exceptions=True)

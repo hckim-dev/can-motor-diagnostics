@@ -1026,31 +1026,71 @@ void TcpDashboardCheck::noEdgeDemoInterop()
     auto* reset = window.findChild<QPushButton*>("reset");
     auto* verdict = window.findChild<QLabel*>("verdict");
     const QString captureDir = qEnvironmentVariable("CAN_DO_TEST_CAPTURE_DIR");
+    auto* plot = window.findChild<QWidget*>("rpmPlot");
+    auto* scroll = window.findChild<QScrollArea*>("scrollArea");
+    auto* stop = window.findChild<QPushButton*>("stop");
+    auto* latest = window.findChild<QLabel*>("event0_2");
+
+    QTRY_VERIFY_WITH_TIMEOUT(prepare->isEnabled(), 10000);
+    QVERIFY(label(window, "source").contains(QStringLiteral("시뮬레이션")));
+    QCOMPARE(label(window, "service0"), QStringLiteral("TCP 연결"));
+    QCOMPARE(label(window, "service1"), QStringLiteral("모의 STM32 수신"));
+    QCOMPARE(label(window, "service2"), QStringLiteral("모의 FPGA 정상"));
+    const auto* motorLink = window.findChild<QLabel*>("service1");
+    QVERIFY(motorLink->fontMetrics().horizontalAdvance(motorLink->text()) + 8 <= motorLink->contentsRect().width());
+
+    prepare->click();
+    QTRY_VERIFY(label(window, "motorState").contains("TEST_ACTIVE"));
+    QTRY_VERIFY(stop->isEnabled());
+    stop->click();
+    QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
+    QTRY_COMPARE(verdict->text(), QStringLiteral("시험 대기"));
+    QTRY_VERIFY(latest->toolTip().isEmpty());
+
     QString previousRun;
     for (int take = 0; take < 3; ++take) {
         QTRY_VERIFY_WITH_TIMEOUT(prepare->isEnabled(), 10000);
-        QVERIFY(label(window, "source").contains(QStringLiteral("목업")));
-        QVERIFY(!label(window, "service2").contains(QStringLiteral("끊김")));
+        QCOMPARE(plot->accessibleName(), QStringLiteral("모의 엔코더 A/B 파형"));
         prepare->click();
         QTRY_VERIFY(label(window, "motorState").contains("TEST_ARMED"));
         const QString run = verdict->toolTip();
         QVERIFY(!run.isEmpty() && run != previousRun);
+        QTRY_COMPARE(latest->toolTip(), QStringLiteral("시험 준비 완료"));
+        QCOMPARE(window.findChild<QLabel*>("event0_0")->toolTip(), QStringLiteral("+0.0 s"));
         if (take == 0 && !captureDir.isEmpty())
             QVERIFY(window.grab().save(captureDir + "/qt-test-armed.png"));
         QTRY_VERIFY(label(window, "motorState").contains("TEST_ACTIVE"));
-        QTRY_VERIFY(label(window, "motorState").contains("FAULT"));
+        QTRY_VERIFY_WITH_TIMEOUT(label(window, "motorState").contains("FAULT"), 8000);
         QTRY_VERIFY(label(window, "verdict").contains("PASS"));
+        QTRY_VERIFY(latest->toolTip().contains("FEEDBACK_MISSING"));
+        QVERIFY(window.findChild<QLabel*>("event0_0")->toolTip().startsWith("+8."));
+        QVERIFY(window.findChild<QLabel*>("latency")->isHidden());
         QVERIFY(label(window, "scenario").contains("NO_EDGE"));
         QCOMPARE(verdict->toolTip(), run);
-        if (take == 0 && !captureDir.isEmpty())
-            QVERIFY(window.grab().save(captureDir + "/qt-no-edge-result.png"));
+        if (take == 0) {
+            QTest::qWait(150);
+            if (!captureDir.isEmpty())
+                QVERIFY(window.grab().save(captureDir + "/qt-no-edge-result.png"));
+            window.resize(1000, 600);
+            QTRY_VERIFY(window.findChild<QPushButton*>("moreEvents")->isVisible());
+            QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+            if (!captureDir.isEmpty())
+                QVERIFY(window.grab().save(captureDir + "/qt-compact-result.png"));
+            window.resize(1440, 900);
+        }
         QTRY_VERIFY(reset->isEnabled());
         reset->click();
         QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
         QTRY_COMPARE(verdict->text(), QStringLiteral("시험 대기"));
         QVERIFY(verdict->toolTip().isEmpty());
+        QTRY_VERIFY(latest->toolTip().isEmpty());
         previousRun = run;
     }
+
+    window.findChild<QPushButton*>("fullEvents")->click();
+    auto* history = window.findChild<QTableWidget*>("eventHistory");
+    QVERIFY(history);
+    QVERIFY(history->item(0, 2)->text().contains("FEEDBACK_MISSING"));
 }
 
 QTEST_MAIN(TcpDashboardCheck)

@@ -186,6 +186,7 @@ QJsonObject ObservedState::dashboard() const
     QJsonValue latency;
     QJsonValue limit;
     QJsonArray rows;
+    QJsonArray demoRows;
     if (matchesVerdict(verdictContext, test)) {
         status = verdictContext.value("result").toString();
         reason = verdictContext.value("reason").toString(reason);
@@ -219,6 +220,13 @@ QJsonObject ObservedState::dashboard() const
             summary += QStringLiteral(" · ") + detail;
         rows.append(QJsonArray { QString::number(event.value("mono_ms").toDouble() / 1000, 'f', 3) + " s",
             category, summary });
+        const auto elapsed = context.value("elapsed_ms");
+        if (category == "모의 시험" && !runId.isEmpty() && context.value("run_id") == runId) {
+            const QString time = elapsed.isDouble() && elapsed.toDouble() >= 0
+                ? QStringLiteral("+%1 s").arg(elapsed.toDouble() / 1000, 0, 'f', 1)
+                : QStringLiteral("—");
+            demoRows.append(QJsonArray { time, category, summary });
+        }
     }
     const auto fault = motor.value("fault_mask").toInteger(-1);
     const QString source = rpmSource(values);
@@ -248,5 +256,7 @@ QJsonObject ObservedState::dashboard() const
         { "services", services },
         { "service_reasons", serviceReasons },
         { "events", rows },
+        { "demo_events", demoRows },
+        { "demo_waveform", snapshot.value("demo_waveform") },
         { "graph_rpm_target_500ms", graph } };
 }

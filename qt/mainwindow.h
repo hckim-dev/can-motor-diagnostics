@@ -46,6 +46,7 @@ private:
     void renderObservation();
     void renderSample();
     void renderHeader(const QString& mode);
+    QJsonObject demoWaveform() const;
     void renderMeasurements(const QString& mode, const QString& motorStatus);
     void renderControls(const QString& mode);
     void renderTestResult(const QString& motorStatus);
@@ -76,6 +77,8 @@ private:
     QLabel* rpmSource = nullptr;
     std::array<QLabel*, 4> metricValues { };
     RpmPlot* rpmPlot = nullptr;
+    QLabel* plotTitle = nullptr;
+    QLabel* plotInterval = nullptr;
 
     QLabel* estop = nullptr;
     QWidget* rpmSetting = nullptr;

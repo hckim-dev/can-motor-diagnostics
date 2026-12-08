@@ -59,7 +59,7 @@ def steps(draw, y):
         text(draw, (x + 27, y + 33), label, 33, BLUE if i == 0 else WHITE, True)
 
 
-result = Image.open(out / "qt-motion/frame-083.png").convert("RGB")
+result = Image.open(out / "qt-motion/qt-no-edge-result.png").convert("RGB")
 wave = Image.open(source / "fpga-waveform/fpga-no-edge.png").convert("RGB")
 assert result.size == (1440, 900) and wave.size == (1920, 1080)
 

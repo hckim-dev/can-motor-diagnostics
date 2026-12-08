@@ -265,12 +265,12 @@ void MainWindow::buildMetrics()
     rpmPlot = new RpmPlot(ui->graph);
     rpmPlot->setObjectName(QStringLiteral("rpmPlot"));
     plotLayout->addWidget(rpmPlot);
-    auto* plotTitle = makeLabel(ui->graph, { }, tr("회전 속도"), "heading");
+    plotTitle = makeLabel(ui->graph, { }, tr("회전 속도"), "heading");
     plotTitle->setGeometry(16, 12, 90, 32);
-    auto* interval = makeLabel(ui->graph, { }, tr("최근 30초"), "caption", "muted");
-    interval->setGeometry(108, 12, 88, 32);
+    plotInterval = makeLabel(ui->graph, { }, tr("최근 30초"), "caption", "muted");
+    plotInterval->setGeometry(108, 12, 104, 32);
     plotTitle->raise();
-    interval->raise();
+    plotInterval->raise();
 }
 
 void MainWindow::buildControls()
@@ -536,8 +536,10 @@ void MainWindow::renderHeader(const QString& mode)
             return tr("끊김");
         return tr("미확인");
     };
-    const std::array<QString, 4> serviceNames { QStringLiteral("Jetson"), QStringLiteral("STM32"),
-        QStringLiteral("FPGA"), tr("기록") };
+    const bool demo = !demoWaveform().isEmpty();
+    const std::array<QString, 4> serviceNames { demo ? QStringLiteral("TCP") : QStringLiteral("Jetson"),
+        demo ? tr("모의 STM32") : QStringLiteral("STM32"),
+        demo ? tr("모의 FPGA") : QStringLiteral("FPGA"), tr("기록") };
     std::array<QString, 4> serviceValues { lost ? tr("끊김") : tr("연결"),
         lost || reconnecting ? tr("미확인")
             : stale          ? tr("만료")
@@ -562,7 +564,7 @@ void MainWindow::renderHeader(const QString& mode)
             break;
         }
         const auto motorLink = sample.value("link");
-        serviceValues[1] = motorLink == "fresh" ? tr("수신 중")
+        serviceValues[1] = motorLink == "fresh" ? (demo ? tr("수신") : tr("수신 중"))
             : motorLink == "stale"              ? tr("만료")
             : motorLink == "offline"            ? tr("끊김")
                                                 : tr("미확인");
@@ -582,8 +584,10 @@ void MainWindow::renderHeader(const QString& mode)
     }
     if (tcpObserver) {
         const QString streamSource = tcpObserver->source();
-        const QString origin = replay ? tr("재생") : streamSource == "mock" ? tr("목업")
-                                                                            : tr("관측");
+        const QString origin = demo ? tr("시뮬레이션")
+            : replay                 ? tr("재생")
+            : streamSource == "mock" ? tr("목업")
+                                     : tr("관측");
         QString access = tr("읽기 전용");
         if (tcpObserver->controlEnabled()) {
             access = tcpObserver->profile() == TcpObserver::Profile::PowerOffTest ? tr("전원 차단 시험 전용")
@@ -593,6 +597,11 @@ void MainWindow::renderHeader(const QString& mode)
     } else {
         sourceLabel->setText(tr("모의 화면   ·   %1").arg(mode) + (replay ? tr("   ·   읽기 전용") : QString()));
     }
+}
+
+QJsonObject MainWindow::demoWaveform() const
+{
+    return tcpObserver && tcpObserver->source() == "mock" ? sample.value("demo_waveform").toObject() : QJsonObject();
 }
 
 void MainWindow::renderMeasurements(const QString& mode, const QString& motorStatus)
@@ -621,6 +630,10 @@ void MainWindow::renderMeasurements(const QString& mode, const QString& motorSta
         metricValues[index]->setText(numberText(value, index == 3 ? voltagePrecision : 0));
     }
     rpmPlot->setSeries(sample.value("graph_rpm_target_500ms").toArray(), source, tcpObserver != nullptr);
+    const auto demoWave = demoWaveform();
+    plotTitle->setText(demoWave.isEmpty() ? tr("회전 속도") : tr("A/B 파형"));
+    plotInterval->setText(demoWave.isEmpty() ? tr("최근 30초") : tr("시뮬레이션"));
+    rpmPlot->setDemoWaveform(demoWave);
 }
 
 void MainWindow::renderTestResult(const QString& motorStatus)
@@ -687,12 +700,12 @@ void MainWindow::renderTestResult(const QString& motorStatus)
     if (response.isDouble() && limit.isDouble())
         latencyText += tr("   /   허용 %1 ms").arg(latencyNumber(limit));
     latency->setText(tr("FPGA 응답   %1").arg(latencyText));
-    latency->setVisible(finished || running);
+    latency->setVisible((finished || running) && demoWaveform().isEmpty());
 }
 
 void MainWindow::renderRecentEvents()
 {
-    const auto events = sample.value("events").toArray();
+    const auto events = sample.value(demoWaveform().isEmpty() ? "events" : "demo_events").toArray();
     for (size_t row = 0; row < eventLabels.size(); ++row) {
         const auto values = qsizetype(row) < events.size() ? events.at(qsizetype(row)).toArray() : QJsonArray();
         for (size_t column = 0; column < eventLabels[row].size(); ++column) {
