@@ -2,6 +2,14 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-08 · 발표용 NO_EDGE 모의 회차
+
+- **근거** — [촬영용 backend](tcp_no_edge_demo.py), [TCP 연동 시험](../tests/check_can_control.py).
+- **문제** — 기존 가상 CAN은 시험 준비를 처리하고, 진단 예제 재생은 별도 관측 스트림에서 판정을 표시했다.
+- **판단과 변경** — WSL에서 `python3 -m backend.tcp_no_edge_demo`로 여는 촬영 전용 스트림을 추가했다. Qt 실행 인자는 `--host 127.0.0.1 --port 15001 --profile virtual-can`이다. 시험 준비 한 번으로 같은 회차에서 준비, 활성, 피드백 누락 고장과 예정된 판정이 이어진다. 화면에서 준비 상태를 읽을 수 있도록 2초 동안 유지한다.
+- **검증** — WSL에서 CAN 제어·TCP 테스트 35건 통과. 새 TCP 시험에서 `source=mock`, 명령 완료, 동일 회차 ID, 고장 마스크, 새 epoch와 최종 판정을 확인했다. Windows Qt 위젯을 WSL 서버에 연결해 준비·판정·고장 해제를 3회 반복했다. 촬영용 스트림의 FPGA 모의 연결 상태를 화면과 맞추고 준비·판정 화면을 1440×900으로 캡처했다. FPGA 파형 제작은 다음 단계다.
+- **재촬영 점검** — 고장 해제 후 이전 회차의 PASS가 남는 문제를 재현했다. 모의 모터가 STOPPED로 돌아오면 완료된 회차를 비워 Qt에 시험 대기가 표시되도록 수정하고 TCP·Qt 연동 검사에 추가했다.
+
 ## 2026-12-04 · STOP 명령 응답과 MCU 정지 상태 표시
 
 - **담당·근거** — backend·Qt 연동. [CAN 제어기](can_control/controller.py), [TCP 규격](../docs/protocol.md), [Qt TCP 상태 처리](../qt/tcpobserver.cpp)

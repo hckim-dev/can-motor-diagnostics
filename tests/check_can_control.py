@@ -33,6 +33,7 @@ from backend.can_rx.codec import CanId, Frame, Mode, State, decode_frame
 from backend.can_rx.samples import NS_PER_MS
 from backend.can_rx.state import STOP_REQUESTED, CanReceiver
 from backend.tcp_can_mock import TcpCanMock
+from backend.tcp_no_edge_demo import NoEdgeDemo
 
 FIXTURES = Path(__file__).with_name("fixtures")
 TEST_SUPPLY_OFF = 0x04
@@ -828,6 +829,83 @@ class MockMotorTest(unittest.TestCase):
 
 
 class TcpCanControlTest(unittest.IsolatedAsyncioTestCase):
+    async def test_no_edge_demo_keeps_one_run_from_arm_to_verdict(self):
+        demo = NoEdgeDemo()
+        with (
+            patch("backend.tcp_no_edge_demo.ARMED_NS", 350 * NS_PER_MS),
+            patch("backend.tcp_no_edge_demo.FAULT_NS", 700 * NS_PER_MS),
+        ):
+            worker = asyncio.create_task(demo.run_bus())
+            try:
+                async with await asyncio.start_server(
+                    demo.handle_client, "127.0.0.1", 0
+                ) as server:
+                    reader, writer = await asyncio.open_connection(
+                        *server.sockets[0].getsockname()
+                    )
+                    try:
+                        greeting = await self.wait_for(reader, "hello")
+                        self.assertEqual(greeting["source"], "mock")
+                        stream = greeting["stream_id"]
+                        await self.wait_for(reader, "snapshot")
+
+                        async def keep_permit():
+                            while True:
+                                await self.send(writer, "control_heartbeat", stream)
+                                await asyncio.sleep(0.05)
+
+                        heartbeat = asyncio.create_task(keep_permit())
+                        try:
+                            await self.wait_for(
+                                reader, "snapshot",
+                                lambda row: row["data"]["operator"]["controls_ready"] is True,
+                            )
+                            await self.send(
+                                writer, "control_request", stream,
+                                request_id=str(uuid.uuid4()), opcode="ARM_TEST", argument=0,
+                            )
+                            reply = await self.wait_for(reader, "control_result")
+                            self.assertEqual(reply["data"]["status"], "COMPLETED")
+                            snapshots = []
+                            for state in ("TEST_ARMED", "TEST_ACTIVE", "FAULT"):
+                                row = await self.wait_for(
+                                    reader, "snapshot",
+                                    lambda row: row["data"]["motor"]["state"] == state,
+                                )
+                                snapshots.append(row["data"])
+                            armed, active, fault = snapshots
+                            run_id = armed["test"]["run_id"]
+                            self.assertTrue(run_id)
+                            self.assertEqual(active["test"]["run_id"], run_id)
+                            self.assertEqual(active["test"]["status"], "RUNNING")
+                            self.assertEqual(fault["test"]["run_id"], run_id)
+                            self.assertEqual(fault["test"]["scenario_id"], 2)
+                            self.assertEqual(fault["test"]["status"], "PASS")
+                            self.assertEqual(fault["motor"]["fault_mask"], 4)
+                            self.assertGreater(fault["motor"]["epoch"], armed["motor"]["epoch"])
+                            await self.send(
+                                writer, "control_request", stream,
+                                request_id=str(uuid.uuid4()), opcode="RESET", argument=0,
+                            )
+                            reset = await self.wait_for(reader, "control_result")
+                            self.assertEqual(reset["data"]["status"], "COMPLETED")
+                            idle = await self.wait_for(
+                                reader, "snapshot",
+                                lambda row: row["data"]["motor"]["state"] == "STOPPED",
+                            )
+                            self.assertEqual(idle["data"]["test"]["status"], "IDLE")
+                            self.assertIsNone(idle["data"]["test"]["run_id"])
+                        finally:
+                            heartbeat.cancel()
+                            await asyncio.gather(heartbeat, return_exceptions=True)
+                    finally:
+                        writer.close()
+                        await writer.wait_closed()
+            finally:
+                demo.close()
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+
     def test_operator_snapshot_tracks_permit_lifetime(self):
         mock = TcpCanMock(boot_id=1)
         mock.controller.heartbeat(0)

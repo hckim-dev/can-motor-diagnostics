@@ -20,9 +20,12 @@ class TcpCanMock(TcpCanControl):
         self.bus = MemoryCan(MockMotor(mode))
         super().__init__(boot_id, self.bus.try_send)
 
+    def step_bus(self, now_ns):
+        self.bus.step(self.controller, now_ns)
+
     async def run_bus(self):
         while True:
-            self.bus.step(self.controller, time.monotonic_ns())
+            self.step_bus(time.monotonic_ns())
             if self.client is None:
                 self.control.drain()
             await asyncio.sleep(POLL_INTERVAL)

@@ -121,6 +121,7 @@ private slots:
     void commandPreconditions();
     void backendInterop();
     void backendControlInterop();
+    void noEdgeDemoInterop();
 };
 
 void TcpDashboardCheck::framesAndRecovery()
@@ -1007,6 +1008,48 @@ void TcpDashboardCheck::backendControlInterop()
         QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
         if (firmware)
             QTRY_VERIFY(command->toolTip().contains("BAD_EPOCH") && command->toolTip().contains("STOPPED"));
+    }
+}
+
+void TcpDashboardCheck::noEdgeDemoInterop()
+{
+    bool valid = false;
+    const auto port = qEnvironmentVariable("CAN_DO_TEST_PORT").toUShort(&valid);
+    if (!valid || !port)
+        QSKIP("Set CAN_DO_TEST_PORT to run against backend.tcp_no_edge_demo.");
+
+    MainWindow window;
+    window.observeTcp("127.0.0.1", port, TcpObserver::Profile::VirtualCan);
+    window.resize(1440, 900);
+    window.show();
+    auto* prepare = window.findChild<QPushButton*>("primary");
+    auto* reset = window.findChild<QPushButton*>("reset");
+    auto* verdict = window.findChild<QLabel*>("verdict");
+    const QString captureDir = qEnvironmentVariable("CAN_DO_TEST_CAPTURE_DIR");
+    QString previousRun;
+    for (int take = 0; take < 3; ++take) {
+        QTRY_VERIFY_WITH_TIMEOUT(prepare->isEnabled(), 10000);
+        QVERIFY(label(window, "source").contains(QStringLiteral("목업")));
+        QVERIFY(!label(window, "service2").contains(QStringLiteral("끊김")));
+        prepare->click();
+        QTRY_VERIFY(label(window, "motorState").contains("TEST_ARMED"));
+        const QString run = verdict->toolTip();
+        QVERIFY(!run.isEmpty() && run != previousRun);
+        if (take == 0 && !captureDir.isEmpty())
+            QVERIFY(window.grab().save(captureDir + "/qt-test-armed.png"));
+        QTRY_VERIFY(label(window, "motorState").contains("TEST_ACTIVE"));
+        QTRY_VERIFY(label(window, "motorState").contains("FAULT"));
+        QTRY_VERIFY(label(window, "verdict").contains("PASS"));
+        QVERIFY(label(window, "scenario").contains("NO_EDGE"));
+        QCOMPARE(verdict->toolTip(), run);
+        if (take == 0 && !captureDir.isEmpty())
+            QVERIFY(window.grab().save(captureDir + "/qt-no-edge-result.png"));
+        QTRY_VERIFY(reset->isEnabled());
+        reset->click();
+        QTRY_VERIFY(label(window, "motorState").contains("STOPPED"));
+        QTRY_COMPARE(verdict->text(), QStringLiteral("시험 대기"));
+        QVERIFY(verdict->toolTip().isEmpty());
+        previousRun = run;
     }
 }
 
