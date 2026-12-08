@@ -72,22 +72,27 @@ J4의 H3~H8은 사용자가 확인한 실물 순서인 **3V3 → GND → CTX →
 
 J5에서 USB-CAN까지 CANH/L은 트위스트 페어로 묶고 왼쪽으로 뺀다. INA226 션트·6V 단자·MDD3A·모터 연결은 기판 오른쪽 바깥에 배치한다. J3의 GND는 제어 신호 기준이며, 6V 전류의 직접 리턴은 공급기 음극과 MDD3A VB− 사이 전선이다. CAN 종단은 모듈과 USB-CAN의 기존 구성부터 확인한다. 커넥터를 끼우기 전에 연결표의 각 쌍에 연속성이 있고 인접 패드끼리 단락이 없는지 멀티미터로 확인한다.
 
-### NUCLEO-F103RB 핀 배정안
+### NUCLEO-F103RB 현재 펌웨어 핀 배정
 
-저장소에 모터 STM32 핀을 확인할 펌웨어 설정 파일이 없으므로, 아래는 **새 배선에 사용할 핀 배정안**이다. 이미 동작 중인 펌웨어가 있으면 그 설정에 맞춰 신호 행을 바꾼다. 새로 설정할 때는 CAN과 TIM1의 기본 핀을 사용하고 I²C는 I2C2로 설정한다. 기존 TIM4 엔코더 PB6/PB7과 겹치지 않는다. 핀 번호는 Nucleo의 **Morpho 커넥터 번호**다. [ST Nucleo 핀 배치](https://www.st.com/resource/en/user_manual/dm00105823-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf) · [STM32F103RB 데이터시트](https://www.st.com/resource/en/datasheet/stm32f103rb.pdf)
+아래 표와 배치도는 [현재 `motor_mcu.ioc`](../firmware/motor-stm32/motor_mcu.ioc)의 **TIM2 엔코더, TIM3 PWM, I2C1** 설정을 기준으로 한다. 핀 번호는 NUCLEO-F103RB의 **Morpho 커넥터 번호**다. 사용 중인 보드와 펌웨어 빌드를 조립 전에 대조한다. [ST UM1724 표 27](https://www.st.com/resource/en/user_manual/um1724-.pdf#page=57)
 
 | 기능 | Nucleo 핀 | 연결할 상대 단자 |
 |---|---|---|
 | 5V 입력 | E5V · CN7-6 | 5V 공급기 + |
 | 공통 기준 | GND · CN7-8 | 논리 GND 분배점 |
 | INA226 전원 | 3V3 · CN7-16 | 3.3V 공급을 지원하는 INA226 모듈의 VCC |
-| INA226 SCL | PB10 · CN10-25 | SCL |
-| INA226 SDA | PB11 · CN10-18 | SDA |
-| 모터 PWM A | PA8 · CN10-23 | MDD3A 제어 헤더 M1A |
-| 모터 PWM B | PA9 · CN10-21 | MDD3A 제어 헤더 M1B |
+| INA226 SCL | PB6 · CN10-17 | SCL |
+| INA226 SDA | PB7 · CN7-21 | SDA |
+| 모터 PWM A | PA6 · CN10-13 | MDD3A 제어 헤더 M1A |
+| 모터 PWM B | PA7 · CN10-15 | MDD3A 제어 헤더 M1B |
 | CAN 송신 | PA12 · CN10-12 | CAN 트랜시버 TXD |
 | CAN 수신 | PA11 · CN10-14 | CAN 트랜시버 RXD |
-| 기존 엔코더 | PB6 · CN10-17 / PB7 · CN7-21 | 기존 REAL/TEST MUX의 A/B 출력 |
+| 엔코더 A / B | PA0 · CN7-28 / PA1 · CN7-30 | REAL/TEST MUX의 A/B 출력 |
+| MODE 입력 | PC2 · CN7-35 | REAL/TEST 선택 신호. LOW는 REAL, HIGH는 TEST |
+| TEST_READY 출력 | PC0 · CN7-38 | Basys3 JB1 |
+| DIAG_FAULT 출력 | PC1 · CN7-36 | Basys3 JB2 |
+
+MODE·TEST_READY·DIAG_FAULT의 현물 연결은 확인 대기다. CN7-36과 CN7-38은 보드 솔더 브리지 구성에 따라 각각 PB9와 PB8로 연결될 수 있으므로, 실제 보드에서 PC1·PC0 연결을 확인한다. [STM32 현물 확인 항목](../firmware/motor-stm32/README.md) · [ST UM1724 표 27](https://www.st.com/resource/en/user_manual/um1724-.pdf#page=57)
 
 ### 모듈과 전력 단자
 

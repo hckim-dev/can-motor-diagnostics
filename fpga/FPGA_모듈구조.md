@@ -2,6 +2,8 @@
 
 [FPGA 구현 스펙 v1.4](../docs/FPGA_구현_스펙_v1.4.md)의 기본 3종과 FND 표시를 기반으로, Jetson UART 명령에 따른 자동 시험 흐름을 반영한 RTL 설계안이다. 명령 프레임은 팀 협의 대상이다.
 
+> 아래 모듈 구성은 자동 시험 설계안이다. 현행 보드의 시작 방법은 [FPGA 실행 안내](README.md)를, MCU 결선은 [현재 펌웨어 기준 배선표](../docs/perfboard-wiring.md#nucleo-f103rb-현재-펌웨어-핀-배정)를 따른다.
+
 ## Top 모듈 연결도
 
 ![CAN DO FPGA RTL 모듈 연결도](FPGA_모듈_연결도.svg)

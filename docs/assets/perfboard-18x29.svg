@@ -656,7 +656,7 @@
 <text x="50" y="732" font-size="17" fill="#17283a" font-weight="bold">J2 · INA226 논리</text>
 <text x="50" y="754" font-size="15" fill="#17283a" >H21 VCC  ·  H22 GND  ·  H23 SCL  ·  H24 SDA</text>
 <text x="750" y="732" font-size="17" fill="#17283a" font-weight="bold">MCU 신호</text>
-<text x="750" y="754" font-size="15" fill="#17283a" >K10 PA12  ·  K11 PA11  ·  K12 PB10  ·  K13 PB11  ·  K14 PA8  ·  K15 PA9</text>
+<text x="750" y="754" font-size="15" fill="#17283a" >K10 PA12  ·  K11 PA11  ·  K12 PB6  ·  K13 PB7  ·  K14 PA6  ·  K15 PA7</text>
 <text x="50" y="782" font-size="17" fill="#17283a" font-weight="bold">J3 · MDD3A 제어</text>
 <text x="50" y="804" font-size="15" fill="#17283a" >N22 M1A (제어)  ·  N23 M1B (제어)  ·  N24 GND</text>
 <text x="750" y="782" font-size="17" fill="#17283a" font-weight="bold">GND 분배</text>
@@ -670,9 +670,9 @@
 <text x="64" y="1040" font-size="19" fill="#17283a" font-weight="bold">NUCLEO-F103RB</text>
 <text x="64" y="1064" font-size="16" fill="#17283a">E5V (CN7-6) ↔ H11    GND (CN7-8) ↔ H12    3V3 (CN7-16) ↔ H13</text>
 <text x="64" y="1086" font-size="16" fill="#17283a">CAN_TX PA12 (CN10-12) ↔ K10    CAN_RX PA11 (CN10-14) ↔ K11</text>
-<text x="64" y="1108" font-size="16" fill="#17283a">SCL PB10 (CN10-25) ↔ K12    SDA PB11 (CN10-18) ↔ K13</text>
-<text x="64" y="1130" font-size="16" fill="#17283a">PWM_A PA8 (CN10-23) ↔ K14    PWM_B PA9 (CN10-21) ↔ K15</text>
-<text x="64" y="1152" font-size="16" fill="#17283a">엔코더 A: PB6 (CN10-17)    엔코더 B: PB7 (CN7-21) → 기존 MUX 연결</text>
+<text x="64" y="1108" font-size="16" fill="#17283a">SCL PB6 (CN10-17) ↔ K12    SDA PB7 (CN7-21) ↔ K13</text>
+<text x="64" y="1130" font-size="16" fill="#17283a">PWM_A PA6 (CN10-13) ↔ K14    PWM_B PA7 (CN10-15) ↔ K15</text>
+<text x="64" y="1152" font-size="16" fill="#17283a">MUX A/B 출력 → PA0 (CN7-28) / PA1 (CN7-30)</text>
 <text x="64" y="1196" font-size="19" fill="#17283a" font-weight="bold">INA226 모듈</text>
 <text x="64" y="1220" font-size="16" fill="#17283a">VCC ↔ H21    GND ↔ H22    SCL ↔ H23    SDA ↔ H24</text>
 <text x="64" y="1242" font-size="16" fill="#17283a">션트형 IN+ ← 차단 접점    IN− → VB+    VBUS(별도 노출 시) → VB+</text>

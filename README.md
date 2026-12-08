@@ -11,7 +11,9 @@ Basys3 → 시험 A/B → MUX → 모터 STM32
 
 ## 장비 없이 확인
 
-Qt와 Jetson은 모의 입력으로 검증했고, FPGA가 시뮬레이션에서 송신한 프레임의 Jetson 수신을 확인했습니다. 저장소의 STM32 펌웨어는 CAN 내부 루프백 단계이며, Jetson·STM32·FPGA 실물 연동은 남아 있습니다.
+FPGA의 시험 파형과 UART 이벤트는 RTL 시뮬레이션에서 확인했습니다. FPGA A/B 전이를 입력으로 사용한 호스트 시험에서 STM32 펌웨어의 전원 차단 TEST와 Qt 조작 연동을 검증했습니다. Jetson backend의 시험 판정은 합성 CAN·UART 입력으로 검증했습니다.
+
+실물에서는 Basys3의 단독 UART 송신을 확인했습니다. Jetson·STM32·FPGA의 전체 연동, 엔코더 A/B 도달 여부와 GPIO 응답시간 계측은 확인 대기입니다. [통합 단계와 합격 기준](docs/integration.md)을 참고하세요.
 
 Linux 또는 WSL의 저장소 루트에서 Python 3.10 이상으로 Backend 회귀 테스트를 실행할 수 있습니다.
 
