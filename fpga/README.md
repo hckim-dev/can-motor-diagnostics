@@ -2,6 +2,16 @@
 
 Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤트 전송을 구현하는 작업 영역입니다.
 
+## 발표용 NO_EDGE 파형 생성
+
+Windows PowerShell에서 Vivado, Python의 Matplotlib, FFmpeg를 준비합니다. `ffmpeg`는 PATH에 있어야 합니다. 저장소 루트에서 설치 경로에 맞춰 실행합니다.
+
+```powershell
+./fpga/no-edge-video/generate.ps1 -VivadoBin 'C:/AMDDesignTools/2026.1/Vivado/bin'
+```
+
+`.local/no-edge-video/fpga-waveform/`에 6초짜리 MP4, 정지 PNG와 원본 CSV가 생성됩니다. 한글 글꼴을 바꾸려면 `-Font`에 글꼴 파일 경로를 지정합니다. 영상은 실측 프로파일 ROM을 사용하는 Basys3 로컬 모드의 RTL 시뮬레이션이며, 2초 주입 전후를 확대합니다. 테스트벤치는 전이가 없는 클록 구간을 건너뛰고 각 전이와 2초 HOLD, 7초 종료를 확인합니다.
+
 ## pwm.csv 실측 파형 재생
 
 현재 SW14 ON의 로컬 모드는 측정 원본 `pwm.csv`의 PB3(SCLK)=A, PB4(MISO)=B를 재생합니다. 원본 CSV는 Git 업로드에서 제외하고, 합성에 필요한 ROM은 소스와 함께 제공합니다. 사용자가 측정 조건을 PWM 25로 2초, PWM 75로 5초라고 확인했습니다. 이 값은 모터를 측정할 때의 구동 조건이며, FPGA가 모터 드라이버에 PWM을 출력한다는 뜻은 아닙니다.
