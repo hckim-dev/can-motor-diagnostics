@@ -6,7 +6,7 @@ import logging
 import signal
 import time
 import uuid
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 
 if __package__:
     from .can_rx.codec import VERSION
@@ -233,14 +233,17 @@ async def wait_for_stop(stop, background):
 def shutdown_signal():
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    signals = (signal.SIGINT, signal.SIGTERM)
-    for sig in signals:
-        loop.add_signal_handler(sig, stop.set)
-    try:
+    with ExitStack() as handlers:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, stop.set)
+            except NotImplementedError:
+                # Windows asyncio loops do not implement add_signal_handler.
+                previous = signal.signal(sig, lambda *_: loop.call_soon_threadsafe(stop.set))
+                handlers.callback(signal.signal, sig, previous)
+            else:
+                handlers.callback(loop.remove_signal_handler, sig)
         yield stop
-    finally:
-        for sig in signals:
-            loop.remove_signal_handler(sig)
 
 
 @asynccontextmanager

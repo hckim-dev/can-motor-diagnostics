@@ -2,6 +2,13 @@
 
 의미 있는 작업을 마치면 [공통 양식](../docs/development-history.md)에 따라 기록합니다.
 
+## 2026-12-09 · Windows에서 Basys3 시연 중계 시작
+
+- **문제** — 실제 Windows 실행 명령이 TCP 포트를 열기 전 `asyncio.add_signal_handler`에서 `NotImplementedError`로 종료됐다.
+- **변경과 검증** — Windows에서는 표준 `signal.signal`로 종료를 전달한다. 실제 시작 명령에서 COM이 없어도 TCP 연결과 수신 대기 상태를 확인했고, 공통 TCP 서버를 거치는 Qt 모의 UART 연동과 SIGINT 종료를 확인했다. [시연 실행 절차](../fpga/real-test-demo/README.md)
+
+- **실물 시연 화면** — REAL A/B 표시를 약 0.6초 간격으로 갱신하고 버튼을 떼면 전이가 있었던 마지막 원본 샘플을 유지한다. 구동 재시작과 TEST 전환 시 이전 파형을 비우는 동작을 확인했다. RTL 시뮬레이션에서는 버튼을 뗐다가 두 번째 누를 때의 PWM 재구동을 확인했다.
+
 ## 2026-12-08 · 발표용 NO_EDGE 모의 회차
 
 - **근거** — [촬영용 backend](tcp_no_edge_demo.py), [TCP 연동 시험](../tests/check_can_control.py).
