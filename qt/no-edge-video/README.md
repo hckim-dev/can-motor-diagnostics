@@ -1,5 +1,7 @@
 # 발표용 NO_EDGE Qt 화면 촬영
 
+[발표에 사용한 21초 시연 영상](../../docs/presentation/can-do-no-edge-qt-simulation.mp4)을 저장소에서 볼 수 있습니다. 아래 절차는 Qt 목업을 촬영하거나 자동 편집본을 재생성하는 방법입니다.
+
 ## Windows Qt 화면을 직접 녹화하기
 
 WSL의 저장소 루트에서 촬영용 backend를 실행합니다.

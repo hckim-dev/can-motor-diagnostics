@@ -1,6 +1,6 @@
 # 시스템 구조
 
-CAN DO 시스템 설계서 v1.5의 본문과 부록 C0를 기준으로 합니다. 기본 구성은 PC Qt, Jetson Orin Nano, 모터 STM32 NUCLEO-F103RB, Basys3입니다.
+CAN DO 시스템 설계서 v1.5 본문과 부록 C0를 기준으로 한 통합 시스템입니다. 기본 구성은 PC Qt, Jetson Orin Nano, 모터 STM32 NUCLEO-F103RB, Basys3입니다. 구현과 실물 점검 상태는 [통합 단계와 합격 기준](integration.md), 발표용 직결 시연 흐름은 [문서 안내](README.md#발표와-시연)를 참고하세요.
 
 | 장치 | 역할 |
 | --- | --- |

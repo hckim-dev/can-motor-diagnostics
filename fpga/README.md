@@ -56,12 +56,12 @@ python -m unittest discover -s fpga -p test_pwm_profile.py
 - [FPGA 모듈 구조 및 포트](FPGA_모듈구조.md)
 - [FPGA 모듈 연결도](FPGA_모듈_연결도.svg)
 - [시스템 설계 v1.5](../docs/CAN_DO_System_Design_v1.5.docx)
-- [시험 지그 완성 예상도와 구매 목록](../docs/assets/motor-test-jig-overview-v2.png)
+- [시험 지그 배치 참고도](../docs/assets/motor-test-jig-overview-v2.png)
 
 ## 인수인계
 
-- 자동 시험은 Jetson의 UART 명령으로 시작하며 NORMAL → NO_EDGE → GAP_500 순서다. 시나리오 사이에는 이전 회차 마감 확인, STM32 STOP, 필요 시 RESET, 새 ARM_TEST와 TEST_READY 상승이 필요하다. UART 명령 프레임과 중단·재시작·중복 처리 규격은 미확정이다. 구현 스펙 v1.4의 수동 시작·선택 부분은 변경 전 설계다. 최신 포트·흐름은 모듈 구조와 연결도를 따른다.
-- [Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)는 Basys3 `xc7a35tcpg236-1`과 저장소 XDC를 사용한다. 보드 Top의 입력·시험 제어·A/B·DIAG·이벤트 UART·FND가 연결되어 있다. UART 명령 파서는 미구현이며 아래 버튼 배치 시험으로 대체한다. 실물 보드 검증은 미실행이다.
+- 현재 통합용 보드에서는 Basys3 버튼으로 NORMAL → NO_EDGE → GAP_500 배치를 시작한다. 각 회차는 새로운 TEST_READY 상승 후 파형을 출력한다. Jetson의 UART 자동 시작·중단은 v1.5 설계안이다. 현행 MCU 핀은 [펌웨어 기준 배선표](../docs/perfboard-wiring.md#nucleo-f103rb-현재-펌웨어-핀-배정)를 따른다.
+- [Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)는 Basys3 `xc7a35tcpg236-1`과 저장소 XDC를 사용한다. 보드 Top의 입력·시험 제어·A/B·DIAG·이벤트 UART·FND가 연결되어 있다. 실물 Basys3의 단독 UART 송신은 확인했다. A/B 출력 계측과 STM32 실물 연동은 확인 대기다. [FPGA 검증 기록](HISTORY.md)
 - 지그 구매처는 디바이스마트와 쿠팡으로 제한한다. 지그 이미지 기준 배송비 포함 기본 예산은 44,980원이며, 멀티미터를 추가하면 49,380원이다. 실제 조립과 출고 일정은 확인 전이다.
 
 ## FND와 이벤트 USB-UART 통합
