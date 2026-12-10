@@ -1,6 +1,6 @@
 # 시스템 구조
 
-CAN DO 시스템 설계서 v1.5 본문과 부록 C0를 기준으로 한 통합 시스템입니다. 기본 구성은 PC Qt, Jetson Orin Nano, 모터 STM32 NUCLEO-F103RB, Basys3입니다. 구현과 실물 점검 상태는 [통합 단계와 합격 기준](integration.md), 발표용 직결 시연 흐름은 [문서 안내](README.md#발표와-시연)를 참고하세요.
+CAN DO 시스템 설계서 v1.5 본문과 부록 C0를 기준으로 한 통합 시스템입니다. 기본 구성은 PC Qt, Jetson Orin Nano, 모터 STM32 NUCLEO-F103RB, Basys3입니다. 구현과 실물 점검 상태는 [통합 단계와 합격 기준](integration.md)을 참고하세요.
 
 ![Jetson, Basys3, STM32, 모터를 조립한 장비와 Qt 모의 NO_EDGE 시험 화면](assets/can-do-demo-bench.jpg)
 
@@ -15,7 +15,7 @@ CAN DO 시스템 설계서 v1.5 본문과 부록 C0를 기준으로 한 통합 �
 
 ## 운전과 시험
 
-- **REAL**에서는 74HC157이 실제 모터 엔코더를 STM32에 연결합니다. STM32는 로컬 모드, 비상정지 입력, 전원 관측, 현재 운전 허가와 고장 상태를 확인한 뒤 새 운전 요청을 판단합니다.
+- **REAL**에서는 74HC157이 실제 모터 엔코더를 STM32에 연결하도록 설계했습니다. 현재 `START_REAL`은 가상 CAN에서 검증했으며, 실물 조작 범위는 전원 차단 TEST입니다.
 - **TEST**에서는 물리 선택 스위치가 모터 6V를 차단하고 MUX가 FPGA A/B를 선택합니다. STM32는 PWM을 LOW로 유지하면서 같은 피드백 진단 경로로 시험 신호를 처리합니다.
 - Qt의 `ARM_TEST`는 MCU 시험 준비 요청입니다. Basys3의 파형 시작은 로컬 버튼으로 수행하고, 자동 판정에는 CAN 상태·고장과 FPGA GPIO·UART의 관측 증거를 연결합니다.
 

@@ -1,6 +1,6 @@
 # 통신 규격
 
-통합 시스템의 기준은 CAN DO 시스템 설계서 **v1.5 부록 C0**입니다. 발표용 Basys3–Windows 직결 시연의 통신과 실행 방법은 [직결 시연 안내](https://github.com/hckim-dev/can-motor-diagnostics/blob/demo/real-test-switch/fpga/real-test-demo/README.md)를 참고하세요. C0가 바꾼 항목에는 C0를 적용하고, 세부 바이트 배치와 시험·로그 규칙은 아래 관련 절을 참조합니다.
+통합 시스템의 기준은 [CAN DO 시스템 설계서 **v1.5 부록 C0**](CAN_DO_System_Design_v1.5.docx)입니다. C0가 바꾼 항목에는 C0를 적용하고, 세부 바이트 배치와 시험·로그 규칙은 아래 관련 절을 참조합니다. Basys3–Windows 직결 구성의 통신과 실행 방법은 [직결 시연 안내](https://github.com/hckim-dev/can-motor-diagnostics/blob/demo/real-test-switch/fpga/real-test-demo/README.md)에 있습니다.
 
 | 링크 | 기본 구성 | 참고 절 |
 | --- | --- | --- |

@@ -12,7 +12,7 @@
 
 C++ 들여쓰기, 중괄호, 줄바꿈은 [Qt 영역의 clang-format 설정](.clang-format)을 따릅니다. 타입은 `PascalCase`, 함수와 변수는 `lowerCamelCase`를 사용합니다. 화면에 연결된 위젯의 `objectName`과 통신 필드 이름은 각각 UI와 프로토콜에서 정의한 이름을 따릅니다.
 
-## 2단계 오프라인 화면
+## 오프라인 화면
 
 실행한 창의 오른쪽 위 목록에서 인계 v1.0의 13개 예제 상태를 바꿀 수 있습니다. 조작 버튼은 오프라인 요청 문구만 갱신합니다. 선택한 예제의 모터 값과 판정은 그대로 표시합니다.
 
@@ -24,7 +24,7 @@ ctest --test-dir <Qt 빌드 경로> --output-on-failure
 
 검증은 13개 상태, 네 논리 창 크기와 두 배율을 사용하며, 각 배율의 Qt Test 로그는 빌드 폴더의 `offline_dashboard_*.log`에 기록됩니다.
 
-## 3단계 TCP 관측
+## TCP 관측
 
 인자 없이 실행하면 오프라인 예제 화면이 열립니다. Windows에서는 저장소를 연 WSL 터미널에서 기본 Backend 목업을 기동합니다.
 
@@ -42,7 +42,7 @@ Windows의 Qt Creator에서 실행 인자로 `--host 127.0.0.1 --port 5000`을 �
 
 `CAN_DO_BUILD_QT_CHECKS=ON`으로 빌드한 `tcp_dashboard` 테스트는 로컬 TCP에서 분할·연속 수신, 16,384바이트 한계, 이벤트 중복, 만료와 재접속을 확인합니다. 통합 모의 진단·리플레이 실행은 [Backend 안내](../backend/README.md), 메시지 구조는 [TCP 규격](../docs/protocol.md)을 참고합니다.
 
-## 4단계 조작 목업
+## TCP 조작 목업
 
 먼저 WSL의 저장소 루트에서 시험 준비 목업을 실행합니다.
 
@@ -59,7 +59,7 @@ Qt Creator 실행 인자에 `--host 127.0.0.1 --profile arm-mock`을 지정합�
 | `virtual-can` | `backend.tcp_can_mock` | TEST 모드의 시험 준비, REAL 모드의 운전 시작, 정지·고장 해제 |
 | `power-off-test` | 실제 장치의 전원 차단 시험 프로필 | TEST 모드의 시험 준비·고장 해제와 정지 |
 
-조작 프로필은 대응하는 Backend에 연결할 때 지정합니다. 읽기 전용이나 리플레이를 알리는 서버에서는 heartbeat와 명령 송신이 차단됩니다. 현재 스트림의 첫 스냅샷부터 100ms 간격으로 heartbeat를 보내며, 스냅샷이 만료되면 중단합니다. 명령에는 개별 `request_id`를 부여합니다. Qt가 2초 안에 최종 응답을 받지 못하면 결과 미확인으로 표시하고, 재접속 후에는 새 클릭을 기다립니다. 실제 장치 검증은 5단계에서 진행합니다.
+조작 프로필은 대응하는 Backend에 연결할 때 지정합니다. 읽기 전용이나 리플레이를 알리는 서버에서는 heartbeat와 명령 송신이 차단됩니다. 현재 스트림의 첫 스냅샷부터 100ms 간격으로 heartbeat를 보내며, 스냅샷이 만료되면 중단합니다. 명령에는 개별 `request_id`를 부여합니다. Qt가 2초 안에 최종 응답을 받지 못하면 결과 미확인으로 표시하고, 재접속 후에는 새 클릭을 기다립니다. 실물 조작은 아래 전원 차단 TEST 절차를 따릅니다. 전체 실물 연동과 응답시간 계측은 확인 대기입니다.
 
 ## Jetson에서 실행한 조작 목업에 연결
 
@@ -75,7 +75,7 @@ Jetson의 조작 서버는 `127.0.0.1:5000`에서 연결을 받습니다. 별도
 ssh -N -L 15000:127.0.0.1:5000 user@jetson
 ```
 
-[백엔드 실행 조건](../backend/README.md#전원-차단-조작과-진단-기록-통합)과 [시험 준비 절차](../docs/integration.md)를 확인하세요. 발표 영상과 Windows의 Basys3 직결 시연은 [문서 안내](../docs/README.md#발표와-시연)에 있습니다.
+[백엔드 실행 조건](../backend/README.md#전원-차단-조작과-진단-기록-통합)과 [시험 준비 절차](../docs/integration.md)를 확인하세요. 모의 시험 영상과 Windows의 Basys3 직결 시연은 [프로젝트 산출물](../docs/presentation/README.md)에 있습니다.
 
 ## FPGA 배치 시험 확인
 

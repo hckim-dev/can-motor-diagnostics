@@ -2,6 +2,8 @@
 
 Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤트 전송을 구현하는 작업 영역입니다.
 
+[Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)를 열고 용도에 맞춰 진행하세요. STM32 연결 시에는 [보드 조작과 연결](#보드-조작과-연결), 장비 없이 확인할 때는 [통합 시뮬레이션](#통합-시뮬레이션)을 참고합니다.
+
 ## pwm.csv 실측 파형 재생
 
 현재 SW14 ON의 로컬 모드는 측정 원본 `pwm.csv`의 PB3(SCLK)=A, PB4(MISO)=B를 재생합니다. 원본 CSV는 Git 업로드에서 제외하고, 합성에 필요한 ROM은 소스와 함께 제공합니다. 사용자가 측정 조건을 PWM 25로 2초, PWM 75로 5초라고 확인했습니다. 이 값은 모터를 측정할 때의 구동 조건이며, FPGA가 모터 드라이버에 PWM을 출력한다는 뜻은 아닙니다.
@@ -15,7 +17,7 @@ Basys3의 A/B 시험 파형, `TEST_READY`·`DIAG_FAULT` 관측, USB-UART 이벤�
 
 SW15 ON→OFF로 리셋하고 SW14 및 선택 스위치를 설정한 뒤 BTNL을 새로 누릅니다. BTNR 또는 SW14 OFF로 중단합니다. 출력은 기존 JA1=A, JA2=B입니다. 모터 전원을 차단하고 STM32/MUX에서 A/B를 분리한 뒤 로직 분석기로 먼저 검증합니다. 로컬 모드는 READY·DIAG 판정과 UART 회차 이벤트를 만들지 않으며 STATUS는 계속 나옵니다. **SW14 OFF의 기존 STM32 배치 시험은 20 Hz 준비·시험 파형을 그대로 사용합니다.**
 
-캡처는 8.816640초이며 첫 A/B 전이 시각 0.180806375초를 재생 0으로 정했습니다. 그때 A/B=00이고, 이후 7초 안의 26,655개 전이를 100 MHz ROM으로 재생합니다. 전이 시각은 원점 기준 절대 시간을 가장 가까운 10 ns로 반올림하므로 오차는 최대 5 ns이며 누적 반올림을 하지 않습니다. 초기 무전이와 7초 이후의 관성 정지 구간은 재생하지 않습니다. 원본 CSV는 수정하지 않았습니다.
+캡처는 8.816640초이며 첫 A/B 전이 시각 0.180806375초를 재생 0으로 정했습니다. 그때 A/B=00이고, 이후 7초 안의 26,655개 전이 시각을 ROM에 저장해 100 MHz 클록 기준으로 재생합니다. 전이 시각은 원점 기준 절대 시간을 가장 가까운 10 ns로 반올림하므로 오차는 최대 5 ns이며 누적 반올림을 하지 않습니다. 초기 무전이와 7초 이후의 관성 정지 구간은 재생하지 않습니다. 원본 CSV는 수정하지 않았습니다.
 
 **PWM 명령 채널은 기록되지 않아 실제 듀티 전환 시각은 확인할 수 없습니다.** 따라서 재생 2초 지점은 사용자 조건에 맞춘 시나리오 경계이며 실제 PWM 명령 시각과 동일하다고 주장하지 않습니다. PWM-엔코더 시간 관계까지 교정하려면 다음 캡처에 PWM 명령 또는 전환 마커도 기록해야 합니다. 측정 A/B 방향은 기존 기본 파형과 반대입니다. 채널을 바꾸거나 펄스를 제거하지 않았으므로 STM32의 정방향 기준을 적용할 때는 별도 대조가 필요합니다.
 
@@ -32,31 +34,23 @@ python -m unittest discover -s fpga -p test_pwm_profile.py
 
 이 실측 버전은 Vivado 2021.2에서 Basys3 합성·배치·배선을 통과했습니다. 내부 100 MHz 타이밍 WNS=0.771 ns, WHS=0.061 ns이며 Block RAM은 34/50개를 사용합니다. DRC 오류는 0건이나 비동기 reset_sync가 BRAM 제어에 도달한다는 REQP-1839 경고 20건과 보고 개수 제한 경고 1건이 있습니다. 기존 UART FIFO와 새 ROM 모두에 해당하며 리셋 구조는 이번 범위에서 변경하지 않았습니다. 외부 I/O 지연·리셋 시 동작·실제 출력 파형은 별도 검증 대상입니다.
 
-`can_do_encoder_test.srcs/sources_1/new/fpga_test_core.v`는 UART 명령 수신 프로토콜과 분리된 시험 실행 코어 초안입니다. NORMAL → NO_EDGE → GAP_500 상태 흐름, A/B 출력, DIAG 상승 시각 측정, 22바이트 UART 이벤트 전송을 포함합니다. `batch_start`·`batch_stop`은 추후 확정되는 UART 파서가 연결할 펄스 인터페이스입니다. 현재 저장된 Vivado `top.v`/XPR에는 아직 연결되지 않았으므로 보드 bitstream 완료를 뜻하지 않습니다.
-
-축소 시간 시뮬레이션은 `can_do_encoder_test.srcs/sim_1/new/tb_fpga_test_core.v`에서 수행하도록 추가했습니다. Vivado 2020.2의 `xvlog`/`xelab` 정적 컴파일은 확인했으며, 현재 실행 환경에서 XSim 실행 파일 생성이 실패해 파형 동작 결과는 미확인입니다.
-
-현재 보드 Top은 위 별도 코어 대신 기존 `scenario_ctrl`, `encoder_ab`, `diag_capture`와 검증된 이벤트 UART 파이프라인을 연결합니다. [FPGA 통신 규격](../docs/protocol.md)과 [UART 예제](../tests/fixtures/fpga-uart-1.0.hex)를 참조합니다.
-
-
 ## 설계 문서
 
 - [FPGA 파형·UART·FND 기본 규격 v1.4](../docs/FPGA_구현_스펙_v1.4.md)
-- [FPGA 보드 조작·로컬 관측 절차 v1.5](../docs/FPGA_구현_스펙_v1.5.md)
+- [FPGA 로컬 관측·UART 제어 설계안 v1.5](../docs/FPGA_구현_스펙_v1.5.md)
 - [FPGA 모듈 구조 및 포트](FPGA_모듈구조.md)
 - [FPGA 모듈 연결도](FPGA_모듈_연결도.svg)
 - [시스템 설계 v1.5](../docs/CAN_DO_System_Design_v1.5.docx)
-- [시험 지그 완성 예상도와 구매 목록](../docs/assets/motor-test-jig-overview-v2.png)
+- [장비 전경과 장치별 역할](../docs/architecture.md) · [만능기판 배선](../docs/perfboard-wiring.md)
 
 ## 인수인계
 
 - 현재 보드의 배치 시험은 Basys3 버튼으로 시작하며 NORMAL → NO_EDGE → GAP_500 순서로 진행한다. 회차 사이에는 이전 회차 마감 확인, STM32 STOP, 필요 시 RESET, 새 ARM_TEST와 TEST_READY 상승이 필요하다. Jetson의 UART 시작·중단은 v1.5 설계안이며 명령 수신 규격은 미확정이다. 현행 MCU 핀은 [펌웨어 기준 배선표](../docs/perfboard-wiring.md#nucleo-f103rb-현재-펌웨어-핀-배정)를 따른다.
 - [Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)는 Basys3 `xc7a35tcpg236-1`과 저장소 XDC를 사용한다. 보드 Top의 입력·시험 제어·A/B·DIAG·이벤트 UART·FND가 연결되어 있다. 실물 Basys3에서는 UART 단독 송신을 확인했다. A/B 출력 계측과 STM32 실물 연동은 확인 대기다. [FPGA 검증 기록](HISTORY.md)
-- 지그 구매처는 디바이스마트와 쿠팡으로 제한한다. 지그 이미지 기준 배송비 포함 기본 예산은 44,980원이며, 멀티미터를 추가하면 49,380원이다. 실제 조립과 출고 일정은 확인 전이다.
 
 ## FND와 이벤트 USB-UART 통합
 
-[Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)의 `top`이 기존 `fnd_controller`, 이벤트 FIFO, 22바이트 프레임 조립기와 UART 송신기를 직접 연결합니다.
+[Vivado 프로젝트](can_do_encoder_test/can_do_encoder_test.xpr)의 `top`이 `fnd_controller`, 이벤트 FIFO, 22바이트 프레임 조립기와 UART 송신기를 연결합니다. 프레임 정의와 검증 입력은 [통신 규격](../docs/protocol.md)과 [UART 예제](../tests/fixtures/fpga-uart-1.0.hex)를 참고하세요.
 
 ```text
 top
@@ -116,4 +110,8 @@ Push-Location .local/fpga-top-integration
 try { vvp top.vvp } finally { Pop-Location }
 ```
 
-Vivado 2021.2에서 Basys3 합성·배치·배선과 내부 100 MHz 타이밍을 확인했습니다(WNS 1.065 ns, WHS 0.078 ns, DRC 0건). 외부 입출력 지연 제약과 실물 파형은 별도 확인 대상입니다. 이전 독립 코어의 CRC 오류와 기존 단위 벤치의 초기화·검사 시점 문제는 그대로 보존했으므로 전체 `run_unit_tests.ps1` 통과를 뜻하지 않습니다. 새 통합 경로는 해당 코어를 사용하지 않습니다.
+## 이전 검증 기록
+
+실측 ROM을 추가하기 전의 통합 Top은 Vivado 2021.2에서 합성·배치·배선을 통과했습니다(WNS 1.065 ns, WHS 0.078 ns, DRC 0건). 실측 ROM을 포함한 빌드의 결과는 [실측 파형 재생](#pwmcsv-실측-파형-재생)에 있습니다.
+
+`fpga_test_core.v`는 독립 시험 코어 초안이며, 현재 Top은 `scenario_ctrl`, `encoder_ab`, `diag_capture`와 이벤트 UART 파이프라인을 사용합니다. 독립 코어의 CRC 실패와 이전 테스트벤치의 실패 내역은 [FPGA 개발 기록](HISTORY.md)에 보관합니다. 위 통합 시뮬레이션은 `tb_top_integrated`를 대상으로 합니다.
