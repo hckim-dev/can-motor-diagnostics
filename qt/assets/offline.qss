@@ -9,6 +9,8 @@ QLabel[tone="good"] { color: #86EFAC; }
 QLabel[tone="attention"] { color: #FCD34D; }
 QLabel[tone="danger"] { color: #FDA4AF; }
 QLabel[role="heading"] { font-size: 16px; font-weight: 600; }
+QLabel[role="boardState"] { font-size: 24px; font-weight: 700; }
+QLabel[role="boardAction"] { font-size: 19px; font-weight: 600; }
 QLabel[role="brand"], QLabel[role="verdict"] { font-size: 24px; font-weight: 700; }
 QLabel[role="rpm"] { font-size: 36px; font-weight: 700; }
 QLabel[role="number"] { font-size: 24px; font-weight: 600; }

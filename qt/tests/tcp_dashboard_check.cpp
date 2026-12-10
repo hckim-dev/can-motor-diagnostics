@@ -122,6 +122,7 @@ private slots:
     void backendInterop();
     void backendControlInterop();
     void noEdgeDemoInterop();
+    void realTestDemoInterop();
 };
 
 void TcpDashboardCheck::framesAndRecovery()
@@ -1091,6 +1092,70 @@ void TcpDashboardCheck::noEdgeDemoInterop()
     auto* history = window.findChild<QTableWidget*>("eventHistory");
     QVERIFY(history);
     QVERIFY(history->item(0, 2)->text().contains("FEEDBACK_MISSING"));
+}
+
+void TcpDashboardCheck::realTestDemoInterop()
+{
+    bool valid = false;
+    const auto port = qEnvironmentVariable("CAN_DO_REAL_TEST_PORT").toUShort(&valid);
+    if (!valid || !port)
+        QSKIP("Set CAN_DO_REAL_TEST_PORT and feed the Basys3 bridge REAL, TEST, then no UART data.");
+
+    MainWindow window;
+    window.observeTcp("127.0.0.1", port, TcpObserver::Profile::VirtualCan);
+    window.resize(1440, 900);
+    window.show();
+    auto* scroll = window.findChild<QScrollArea*>("scrollArea");
+    auto* plot = window.findChild<QWidget*>("rpmPlot");
+    const QString captureDir = qEnvironmentVariable("CAN_DO_BOARD_CAPTURE_DIR");
+    const auto capture = [&](const char* name) {
+        return captureDir.isEmpty() || window.grab().save(captureDir + "/" + QString::fromLatin1(name) + ".png");
+    };
+
+    QTRY_VERIFY(label(window, "service1").contains("FPGA USB 수신"));
+    QTRY_VERIFY(label(window, "source").contains("REAL"));
+    QVERIFY(label(window, "source").contains("읽기 전용"));
+    QCOMPARE(label(window, "boardStatus"), QStringLiteral("구동 신호 출력 중"));
+    QVERIFY(label(window, "boardActionDetail").contains("최대 1초"));
+    QVERIFY(window.findChild<QWidget*>("boardFooter")->isVisible());
+    QVERIFY(!window.findChild<QWidget*>("events")->isVisible());
+    QVERIFY(!window.findChild<QWidget*>("metric0")->isVisible());
+    QVERIFY(!window.findChild<QWidget*>("primary")->isVisible());
+    QCOMPARE(plot->accessibleName(), QStringLiteral("FPGA 엔코더 A/B 파형"));
+    QVERIFY(plot->width() > window.width() - 100);
+    QVERIFY(capture("real-driving"));
+
+    window.resize(680, 480);
+    QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);
+    QTRY_COMPARE(label(window, "boardStatus"), QStringLiteral("구동 신호 정지"));
+    QVERIFY(label(window, "boardStatusDetail").contains("마지막 구동 캡처"));
+    QVERIFY(capture("real-held-compact"));
+
+    QTRY_VERIFY(label(window, "source").contains("TEST"));
+    QTRY_COMPARE(label(window, "boardStatus"), QStringLiteral("시험 대기"));
+    QTRY_COMPARE(label(window, "boardAction"), QStringLiteral("BTNL을 눌러 시험 시작"));
+    for (int trial = 0; trial < 2; ++trial) {
+        QTRY_COMPARE(label(window, "boardAction"), QStringLiteral("A/B 정상 전이 중"));
+        QCOMPARE(label(window, "boardStatus"), QStringLiteral("파형 재생 중"));
+        if (trial == 0) {
+            QTest::qWait(220);
+            QVERIFY(capture("test-drawing"));
+        }
+        QTRY_COMPARE(label(window, "boardAction"), QStringLiteral("A/B 전이 중단"));
+        QCOMPARE(label(window, "boardStatus"), QStringLiteral("파형 재생 중"));
+        QTRY_COMPARE(label(window, "boardStatus"), QStringLiteral("파형 재생 완료"));
+        QCOMPARE(label(window, "boardAction"), QStringLiteral("전이가 멈춘 파형 유지"));
+        if (trial == 0) {
+            QTest::qWait(120);
+            QVERIFY(capture("test-completed"));
+        }
+    }
+    QTRY_COMPARE(label(window, "service1"), QStringLiteral("FPGA USB 끊김"));
+    QTRY_COMPARE(label(window, "boardStatus"), QStringLiteral("FPGA 수신 대기"));
+    QVERIFY(capture("usb-waiting"));
+    QTRY_COMPARE(label(window, "service1"), QStringLiteral("FPGA USB 수신"));
+    QTRY_COMPARE(label(window, "boardStatus"), QStringLiteral("시험 대기"));
 }
 
 QTEST_MAIN(TcpDashboardCheck)

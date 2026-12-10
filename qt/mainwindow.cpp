@@ -143,6 +143,7 @@ MainWindow::MainWindow(QWidget* parent)
     buildControls();
     buildResult();
     buildEvents();
+    buildBoardFooter();
 
     focusRing = new FocusRing(ui->dashboard);
     connect(qApp, &QApplication::focusChanged, this, &MainWindow::updateFocusRing);
@@ -156,6 +157,43 @@ MainWindow::MainWindow(QWidget* parent)
     const QSize available = screen()->availableGeometry().size();
     resize(QSize(1440, 900).boundedTo(available - QSize(16, 48)));
     selectSample(0);
+}
+
+void MainWindow::buildBoardFooter()
+{
+    boardFooter = new QWidget(ui->dashboard);
+    boardFooter->setObjectName(QStringLiteral("boardFooter"));
+    auto* row = new QHBoxLayout(boardFooter);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(16);
+
+    const auto addCard = [this, row] {
+        auto* card = new QFrame(boardFooter);
+        card->setProperty("card", true);
+        card->setAttribute(Qt::WA_LayoutOnEntireRect);
+        auto* layout = new QVBoxLayout(card);
+        layout->setContentsMargins(18, 12, 18, 12);
+        layout->setSpacing(4);
+        row->addWidget(card, 1);
+        return layout;
+    };
+    auto* status = addCard();
+    boardStatusHeading = makeLabel(status->parentWidget(), { }, { }, "caption", "muted");
+    boardStatus = makeLabel(status->parentWidget(), QStringLiteral("boardStatus"), { }, "boardState");
+    boardStatusDetail = makeLabel(status->parentWidget(), QStringLiteral("boardStatusDetail"), { }, { }, "muted");
+    for (auto* label : { boardStatusHeading, boardStatus, boardStatusDetail })
+        status->addWidget(label);
+
+    auto* action = addCard();
+    boardActionHeading = makeLabel(action->parentWidget(), { }, { }, "caption", "muted");
+    action->addWidget(boardActionHeading);
+    boardAction = makeLabel(action->parentWidget(), QStringLiteral("boardAction"), { }, "boardAction");
+    boardActionDetail = makeLabel(action->parentWidget(), QStringLiteral("boardActionDetail"), { }, { }, "muted");
+    action->addWidget(boardAction);
+    action->addWidget(boardActionDetail);
+
+    ui->dashboardLayout->insertWidget(2, boardFooter);
+    boardFooter->hide();
 }
 
 MainWindow::~MainWindow()
@@ -508,11 +546,78 @@ void MainWindow::renderSample()
     const QString mode = sample.value("mode").toString();
     const QString motorStatus = sample.value("motor").toString();
 
+    updateBoardLayout();
     renderHeader(mode);
+    if (boardDemoActive) {
+        renderBoardDemo(mode, motorStatus);
+        return;
+    }
     renderMeasurements(mode, motorStatus);
     renderControls(mode);
     renderTestResult(motorStatus);
     renderRecentEvents();
+}
+
+void MainWindow::updateBoardLayout()
+{
+    const auto source = tcpObserver ? tcpObserver->source() : QString();
+    const bool boardDemo = source.isEmpty() ? boardDemoActive : source == "fpga_demo";
+    if (boardDemo == boardDemoActive)
+        return;
+
+    boardDemoActive = boardDemo;
+    boardFooter->setVisible(boardDemo);
+    for (auto* card : { ui->metrics, ui->controls, ui->result, ui->events })
+        card->setVisible(!boardDemo);
+    ui->dashboard->setMinimumSize(boardDemo ? QSize(660, 440) : QSize(liveDashboardMinWidth, 720));
+    refreshEvents();
+}
+
+void MainWindow::renderBoardDemo(const QString& mode, const QString& motorStatus)
+{
+    const bool real = mode == "REAL";
+    const bool test = mode == "TEST";
+    const auto testStatus = sample.value("test").toString();
+    const bool done = testStatus == "DEMO_DONE";
+    const bool running = motorStatus == "RUNNING" || testStatus == "RUNNING";
+
+    plotTitle->setText(tr("A/B 파형"));
+    plotInterval->setText(real ? tr("실제 엔코더") : test ? tr("FPGA 시험 신호") : QString());
+    auto waveform = demoWaveform();
+    waveform.insert("board", true);
+    waveform.insert("test", test);
+    waveform.insert("real", real);
+    waveform.insert("instant", !test);
+    if (real || done)
+        waveform.insert("progress", int(waveform.value("points").toArray().size()));
+    rpmPlot->setDemoWaveform(waveform);
+
+    boardStatusHeading->setText(real ? tr("REAL · 모터 구동") : test ? tr("TEST · NO_EDGE") : tr("USB 수신 상태"));
+    boardStatus->setText(real ? (running ? tr("구동 신호 출력 중") : tr("구동 신호 정지"))
+        : test ? (done ? tr("파형 재생 완료") : running ? tr("파형 재생 중") : tr("시험 대기"))
+               : tr("FPGA 수신 대기"));
+    setTone(boardStatus, done ? "good" : running ? "accent" : real || test ? "" : "attention");
+    boardActionHeading->setText(test ? tr("시험 진행") : tr("Basys3 조작"));
+    if (test) {
+        boardStatusDetail->setText(done ? tr("2초 이후 A/B 전이 없음") : tr("FPGA 시험 신호 · 총 4초"));
+        if (done) {
+            boardAction->setText(tr("전이가 멈춘 파형 유지"));
+            boardActionDetail->setText(tr("다시 재생하려면 BTNL"));
+        } else if (running) {
+            const bool injected = waveform.value("injected").toBool();
+            boardAction->setText(injected ? tr("A/B 전이 중단") : tr("A/B 정상 전이 중"));
+            boardActionDetail->setText(injected ? tr("마지막 신호 레벨 유지 · BTNR로 중단")
+                                               : tr("처음 2초 · BTNR로 중단"));
+        } else {
+            boardAction->setText(tr("BTNL을 눌러 시험 시작"));
+            boardActionDetail->setText(tr("BTNR로 중단"));
+        }
+        return;
+    }
+    boardStatusDetail->setText(real ? waveform.value("phase").toString() : tr("Basys3 USB 연결 확인"));
+    boardAction->setText(real ? tr("BTNL을 누르는 동안 구동") : tr("REAL/TEST 스위치"));
+    boardActionDetail->setText(real ? tr("최대 1초 · 버튼을 떼거나 BTNR로 정지")
+                                   : tr("수신이 시작되면 선택한 모드가 표시됩니다"));
 }
 
 void MainWindow::renderHeader(const QString& mode)
@@ -537,8 +642,9 @@ void MainWindow::renderHeader(const QString& mode)
         return tr("미확인");
     };
     const bool demo = !demoWaveform().isEmpty();
-    const std::array<QString, 4> serviceNames { demo ? QStringLiteral("TCP") : QStringLiteral("Jetson"),
-        demo ? tr("모의 STM32") : QStringLiteral("STM32"),
+    const bool boardDemo = boardDemoActive;
+    const std::array<QString, 4> serviceNames { demo || boardDemo ? QStringLiteral("TCP") : QStringLiteral("Jetson"),
+        boardDemo ? tr("FPGA USB") : demo ? tr("모의 STM32") : QStringLiteral("STM32"),
         demo ? tr("모의 FPGA") : QStringLiteral("FPGA"), tr("기록") };
     std::array<QString, 4> serviceValues { lost ? tr("끊김") : tr("연결"),
         lost || reconnecting ? tr("미확인")
@@ -576,6 +682,7 @@ void MainWindow::renderHeader(const QString& mode)
     replayCaption->setVisible(replay);
     for (size_t index = 0; index < serviceLabels.size(); ++index) {
         const auto& value = serviceValues[index];
+        serviceLabels[index]->setVisible(!boardDemo || index < 2);
         serviceLabels[index]->setText(serviceNames[index] + " " + value);
         const bool warning = value == tr("끊김") || value == tr("만료") || value == tr("상태 만료") || value == tr("주의");
         const bool unavailable = value == tr("미확인") || value == tr("꺼짐") || value == tr("연결 중") || value == tr("상태 대기");
@@ -584,7 +691,8 @@ void MainWindow::renderHeader(const QString& mode)
     }
     if (tcpObserver) {
         const QString streamSource = tcpObserver->source();
-        const QString origin = demo ? tr("시뮬레이션")
+        const QString origin = boardDemo ? tr("FPGA 단독 시연")
+            : demo                      ? tr("시뮬레이션")
             : replay                 ? tr("재생")
             : streamSource == "mock" ? tr("목업")
                                      : tr("관측");
@@ -593,7 +701,8 @@ void MainWindow::renderHeader(const QString& mode)
             access = tcpObserver->profile() == TcpObserver::Profile::PowerOffTest ? tr("전원 차단 시험 전용")
                                                                                   : tr("모의 조작");
         }
-        sourceLabel->setText(tr("%1   ·   %2   ·   %3").arg(origin, mode, access));
+        const QString modeLabel = boardDemo && mode != "REAL" && mode != "TEST" ? tr("모드 대기") : mode;
+        sourceLabel->setText(tr("%1   ·   %2   ·   %3").arg(origin, modeLabel, access));
     } else {
         sourceLabel->setText(tr("모의 화면   ·   %1").arg(mode) + (replay ? tr("   ·   읽기 전용") : QString()));
     }
@@ -601,7 +710,9 @@ void MainWindow::renderHeader(const QString& mode)
 
 QJsonObject MainWindow::demoWaveform() const
 {
-    return tcpObserver && tcpObserver->source() == "mock" ? sample.value("demo_waveform").toObject() : QJsonObject();
+    return tcpObserver && (tcpObserver->source() == "mock" || tcpObserver->source() == "fpga_demo")
+        ? sample.value("demo_waveform").toObject()
+        : QJsonObject();
 }
 
 void MainWindow::renderMeasurements(const QString& mode, const QString& motorStatus)
@@ -940,6 +1051,8 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
 
 void MainWindow::refreshEvents()
 {
+    if (boardDemoActive)
+        return;
     const bool compact = ui->scrollArea->viewport()->height() < expandedEventsAt;
     ui->events->setFixedHeight(compact ? 44 : 204);
     moreEvents->setVisible(compact);

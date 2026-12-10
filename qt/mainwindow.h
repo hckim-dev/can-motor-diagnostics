@@ -41,11 +41,14 @@ private:
     void buildControls();
     void buildResult();
     void buildEvents();
+    void buildBoardFooter();
 
     void selectSample(int index);
     void renderObservation();
     void renderSample();
     void renderHeader(const QString& mode);
+    void updateBoardLayout();
+    void renderBoardDemo(const QString& mode, const QString& motorStatus);
     QJsonObject demoWaveform() const;
     void renderMeasurements(const QString& mode, const QString& motorStatus);
     void renderControls(const QString& mode);
@@ -98,6 +101,15 @@ private:
     QPushButton* moreEvents = nullptr;
     std::array<std::array<QLabel*, 3>, 5> eventLabels { };
     QWidget* focusRing = nullptr;
+
+    bool boardDemoActive = false;
+    QWidget* boardFooter = nullptr;
+    QLabel* boardStatusHeading = nullptr;
+    QLabel* boardStatus = nullptr;
+    QLabel* boardStatusDetail = nullptr;
+    QLabel* boardActionHeading = nullptr;
+    QLabel* boardAction = nullptr;
+    QLabel* boardActionDetail = nullptr;
 };
 
 #endif // MAINWINDOW_H

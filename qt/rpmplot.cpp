@@ -61,16 +61,31 @@ void RpmPlot::setSeries(const QJsonArray& values, const QString& source, bool sc
 
 void RpmPlot::setDemoWaveform(const QJsonObject& waveform)
 {
+    if (waveform == demoWaveform)
+        return;
     const bool wasDemo = !demoWaveform.isEmpty();
+    const bool wasBoard = demoWaveform.value("board").toBool();
+    const bool board = waveform.value("board").toBool();
+    const bool boardModeChanged = board && (!wasBoard || waveform.value("test") != demoWaveform.value("test"));
+    if (boardModeChanged) {
+        waveformReveal.stop();
+        visibleProgress = 0;
+    }
     demoWaveform = waveform;
-    if (wasDemo != !waveform.isEmpty())
-        setAccessibleName(waveform.isEmpty() ? tr("최근 30초 회전 속도 그래프") : tr("모의 엔코더 A/B 파형"));
+    if (wasDemo != !waveform.isEmpty() || wasBoard != board) {
+        setAccessibleName(board ? tr("FPGA 엔코더 A/B 파형")
+            : waveform.isEmpty() ? tr("최근 30초 회전 속도 그래프") : tr("모의 엔코더 A/B 파형"));
+    }
     const double progress = waveform.value("progress").toDouble();
-    if (waveform.value("points").toArray().isEmpty() || progress < visibleProgress) {
+    if (waveform.value("instant").toBool()) {
+        waveformReveal.stop();
+        visibleProgress = progress;
+    } else if (waveform.value("points").toArray().isEmpty() || progress < visibleProgress) {
         waveformReveal.stop();
         visibleProgress = 0;
     } else if (waveformReveal.endValue().toDouble() != progress || visibleProgress == 0) {
         waveformReveal.stop();
+        waveformReveal.setDuration(board ? 90 : 100);
         waveformReveal.setStartValue(visibleProgress);
         waveformReveal.setEndValue(progress);
         waveformReveal.start();
@@ -80,22 +95,47 @@ void RpmPlot::setDemoWaveform(const QJsonObject& waveform)
 
 void RpmPlot::drawDemoWaveform(QPainter& painter) const
 {
-    const QRectF plot(52, 49, qMax(1, width() - 66), qMax(1, height() - 83));
+    const bool board = demoWaveform.value("board").toBool();
+    const bool test = demoWaveform.value("test").toBool();
+    const bool real = demoWaveform.value("real").toBool();
+    const int top = board ? 44 : 49;
+    const QRectF plot(52, top, qMax(1, width() - (board ? 69 : 66)),
+        qMax(1, height() - (board ? 82 : 83)));
     const auto points = demoWaveform.value("points").toArray();
     const int injection = qBound(1, demoWaveform.value("injection_index").toInt(20), 100);
-    const double reveal = qBound(0.0, visibleProgress, 2.0 * injection);
-    const auto x = [&](double index) { return plot.left() + plot.width() * index / (2 * injection); };
+    const int span = 2 * injection;
+    const double reveal = qBound(0.0, visibleProgress, double(board ? qMin(span, int(points.size())) : span));
+    const auto x = [&](double index) { return plot.left() + plot.width() * index / span; };
     const auto y = [&](int channel, int level) {
         return plot.top() + plot.height() * (0.35 + channel * 0.5 - level * 0.22);
     };
     painter.fillRect(plot, background);
+    if (board) {
+        auto axisFont = painter.font();
+        axisFont.setPixelSize(14);
+        painter.setFont(axisFont);
+    }
+    if (board && (test || real)) {
+        const std::array<const char*, 5> captureTicks { "0", "0.8", "1.6", "2.4", "3.2" };
+        for (int tick = 0; tick <= 4; ++tick) {
+            const auto xPos = x(span * tick / 4);
+            painter.setPen(grid);
+            painter.drawLine(QPointF(xPos, plot.top()), QPointF(xPos, plot.bottom()));
+            const QString value = test ? QString::number(tick) : QString::fromLatin1(captureTicks[tick]);
+            const QString text = tick == 4 ? value + (test ? tr(" s") : tr(" ms")) : value;
+            const QRectF tickLabel(tick == 4 ? xPos - 57 : xPos - 22, plot.bottom() + 5, tick == 4 ? 57 : 44, 22);
+            painter.setPen(muted);
+            painter.drawText(tickLabel, (tick == 4 ? Qt::AlignRight : Qt::AlignHCenter) | Qt::AlignVCenter, text);
+        }
+    }
     for (int channel = 0; channel < 2; ++channel) {
         painter.setPen(grid);
         for (int level = 0; level <= 1; ++level)
             painter.drawLine(QPointF(plot.left(), y(channel, level)), QPointF(plot.right(), y(channel, level)));
         const QColor color = channel == 0 ? measured : QColor("#B8E775");
         painter.setPen(color);
-        painter.drawText(QRectF(0, y(channel, 0) - 20, 46, 22), Qt::AlignRight | Qt::AlignVCenter,
+        const double labelY = board ? (y(channel, 0) + y(channel, 1)) / 2 - 11 : y(channel, 0) - 20;
+        painter.drawText(QRectF(0, labelY, 42, 22), Qt::AlignRight | Qt::AlignVCenter,
             channel == 0 ? tr("A") : tr("B"));
         QPainterPath trace;
         for (int index = 0; index < int(points.size()) && index <= reveal; ++index) {
@@ -116,11 +156,17 @@ void RpmPlot::drawDemoWaveform(QPainter& painter) const
     if (demoWaveform.value("injected").toBool() && reveal >= injection) {
         painter.setPen(QPen(QColor("#FFCD83"), 1.5, Qt::DashLine));
         painter.drawLine(QPointF(x(injection), plot.top()), QPointF(x(injection), plot.bottom()));
-        painter.drawText(QRectF(x(injection) + 8, plot.top() + 4, 128, 20), tr("NO_EDGE 주입"));
+        const double markerLabelY = board ? plot.top() - 23 : plot.top() + 4;
+        painter.drawText(QRectF(x(injection) + 8, markerLabelY, 128, 20), tr("NO_EDGE 주입"));
     }
     painter.setPen(muted);
-    painter.drawText(QRectF(plot.left(), plot.bottom() + 4, plot.width(), 22),
-        Qt::AlignLeft | Qt::AlignVCenter, demoWaveform.value("phase").toString());
+    if (board) {
+        if (points.isEmpty())
+            painter.drawText(plot, Qt::AlignCenter, tr("표시할 A/B 파형 대기 중"));
+    } else {
+        painter.drawText(QRectF(plot.left(), plot.bottom() + 4, plot.width(), 22),
+            Qt::AlignLeft | Qt::AlignVCenter, demoWaveform.value("phase").toString());
+    }
 }
 
 void RpmPlot::paintEvent(QPaintEvent*)
