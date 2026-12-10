@@ -2,6 +2,10 @@
 
 CAN DO 시스템 설계서 v1.5 본문과 부록 C0를 기준으로 한 통합 시스템입니다. 기본 구성은 PC Qt, Jetson Orin Nano, 모터 STM32 NUCLEO-F103RB, Basys3입니다. 구현과 실물 점검 상태는 [통합 단계와 합격 기준](integration.md), 발표용 직결 시연 흐름은 [문서 안내](README.md#발표와-시연)를 참고하세요.
 
+![Jetson, Basys3, STM32, 모터를 조립한 장비와 Qt 모의 NO_EDGE 시험 화면](assets/can-do-demo-bench.jpg)
+
+*조립한 장비 전경과 Qt 모의 NO_EDGE 시험 화면.*
+
 | 장치 | 역할 |
 | --- | --- |
 | PC Qt | 운전·정지·고장 해제·시험 준비 요청, 명령 결과와 모터 상태 표시 |

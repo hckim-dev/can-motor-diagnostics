@@ -5,7 +5,7 @@ CAN DO는 6V 모터 제어기의 엔코더 신호 유실 감지와 고장 보고
 ## 발표자료와 시연
 
 - [발표자료 PDF · 24장](docs/presentation/can-do-presentation.pdf)에서 설계, 파트별 구현과 검증 결과를 볼 수 있습니다.
-- [NO_EDGE 시연 영상 · 21초](docs/presentation/can-do-no-edge-qt-simulation.mp4)는 실물 장비 전경과 Qt 모의 시험을 담고 있습니다. 화면의 `PASS`는 모의 입력에서 예상한 고장 판정이 표시됐다는 뜻입니다.
+- [NO_EDGE 시연 영상 · 21초](docs/presentation/can-do-no-edge-qt-simulation.mp4)는 실물 장비 전경과 Qt 모의 시험을 담고 있습니다. 화면의 `PASS`는 모의 입력에서 예상한 고장 판정이 표시됐다는 뜻입니다. [GitHub 첨부 링크](https://github.com/user-attachments/assets/33e8a880-d946-4dd6-8618-639dbf7e07fb)
 - [Basys3 직결 실물 시연](https://github.com/hckim-dev/can-motor-diagnostics/blob/demo/real-test-switch/fpga/real-test-demo/README.md)에서는 Windows Qt에서 실제 모터의 엔코더 A/B와 FPGA의 NO_EDGE 시험 파형을 확인했습니다. 녹화본과 실행 절차의 검증 범위는 [문서 안내](docs/README.md)에서 확인할 수 있습니다.
 
 ## 통합 시스템 구조
@@ -17,6 +17,8 @@ Basys3 → USB-UART → Jetson backend
 Basys3 시험 A/B ──────┴→ MUX → 모터 STM32
 모터 STM32 → TEST_READY / DIAG_FAULT → Basys3
 ```
+
+[장비 전경과 장치별 역할](docs/architecture.md)에서 조립한 장비 배치를 볼 수 있습니다.
 
 ## 확인한 범위
 
