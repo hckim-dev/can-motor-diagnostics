@@ -271,8 +271,9 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
                 base / name for name in ("fixture", "run", "replay")
             )
             rows = scenario_rows()
-            telemetry = sample(50, 1, motor_state=State.TEST_ARMED, mode=Mode.TEST)
-            rows = [*rows[:5], *telemetry, *rows[5:]]
+            # Place the short-lived sample in the active baseline, after TCP setup.
+            rows.extend(sample(600, 1, motor_state=State.TEST_ACTIVE, mode=Mode.TEST))
+            rows.sort(key=lambda row: int(row["rx_mono_ns"]))
             disconnect_detail = {"reason": "IO_ERROR"}
             rows += [
                 service(2900, "can_disconnect"),
