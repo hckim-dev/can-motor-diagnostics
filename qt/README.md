@@ -67,6 +67,16 @@ Jetson에서 `backend.tcp_mock --control`을 시험망 주소의 5000번 포트�
 
 시험 준비 버튼을 누르면 `ARM_TEST` 처리 완료와 목업 MCU의 `TEST_ARMED` 상태가 각각 표시됩니다. 화면에서 `목업` 표기를 확인합니다. 상태만 보려면 `--profile observe`를 사용합니다.
 
+## 실물 전원 차단 TEST 연결
+
+Jetson의 조작 서버는 `127.0.0.1:5000`에서 연결을 받습니다. 별도 PC에서는 SSH 터널을 열고 Qt에서 `--host 127.0.0.1 --port 15000 --profile power-off-test`로 연결합니다. `user@jetson`은 실제 Jetson 로그인 주소로 바꿉니다.
+
+```sh
+ssh -N -L 15000:127.0.0.1:5000 user@jetson
+```
+
+[백엔드 실행 조건](../backend/README.md#전원-차단-조작과-진단-기록-통합)과 [시험 준비 절차](../docs/integration.md)를 확인하세요. 발표 영상과 Windows의 Basys3 직결 시연은 [문서 안내](../docs/README.md#발표와-시연)에 있습니다.
+
 ## FPGA 배치 시험 확인
 
 현재 보드의 수동 배치에서는 Basys3의 `SW14`를 OFF에 두고 `BTNL`로 새 배치를 요청한 뒤, Qt에서 **시험 준비**를 눌러 새 READY 상승을 만듭니다. 이미 READY가 HIGH라면 정지 후 다시 시험 준비를 요청합니다. 배치가 진행 중이면 회차 사이에 Qt에서 정지, 필요 시 고장 해제, 새 시험 준비를 순서대로 진행합니다. Basys3의 배치 중단 입력은 `BTNR`입니다. [FPGA 보드 조작과 연결](../fpga/README.md#보드-조작과-연결)

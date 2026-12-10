@@ -1,6 +1,6 @@
 # 통신 규격
 
-기준은 CAN DO 시스템 설계서 **v1.5 부록 C0**입니다. C0가 바꾼 항목에는 C0를 적용하고, 세부 바이트 배치와 시험·로그 규칙은 아래 관련 절을 참조합니다.
+통합 시스템의 기준은 CAN DO 시스템 설계서 **v1.5 부록 C0**입니다. 발표용 Basys3–Windows 직결 시연의 통신과 실행 방법은 [직결 시연 안내](https://github.com/hckim-dev/can-motor-diagnostics/blob/demo/real-test-switch/fpga/real-test-demo/README.md)를 참고하세요. C0가 바꾼 항목에는 C0를 적용하고, 세부 바이트 배치와 시험·로그 규칙은 아래 관련 절을 참조합니다.
 
 | 링크 | 기본 구성 | 참고 절 |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ backend는 `COMMAND_RESULT`(`0x110`)의 `request_epoch`와 `cmd_seq`를 보낸 �
 
 ### 통합 전에 확정할 항목
 
-- STOP 이후 받은 `STOPPED` 또는 `FAULT`가 해당 억제 요청 처리 이후에 생성됐는지 확인하는 기준
+- 실물 CAN에서 STOP의 억제 제출, 새 epoch의 `STOPPED` 또는 `FAULT`, 실제 축 정지 시점 비교
 - 실측형 FPGA 프로파일의 식별 정보를 시험 `run_id`에 연결하는 방법과 `GAP_500` 복귀 이후 발행된 CAN 근거를 구분하는 기준
 - 비상정지 NC2 입력의 핀·전기 조건 및 실물 USB-CAN 송신·종단 확인
 
